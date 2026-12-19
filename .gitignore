@@ -1,0 +1,95 @@
+# =====================================================================
+# .gitignore — what Git must NEVER track.
+# Rule of thumb: ignore anything that is (1) a secret, (2) generated
+# from source, or (3) specific to one machine. Once a file is committed
+# it lives in history forever, so be strict here.
+# =====================================================================
+
+# ---------- Secrets (rule 12: no secrets in the repo, ever) ----------
+# .env holds real keys. .env.example (committed) lists the variable
+# NAMES with fake values so a new machine knows what to fill in.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# ---------- Python (backend, worker, mcp_server, ml) ----------
+# Bytecode and caches are regenerated automatically.
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+# Virtual environments are machine-specific; rebuild from requirements/pyproject.
+.venv/
+venv/
+env/
+# Tool caches: tests, type checker, linter, coverage reports.
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+
+# ---------- Node / Next.js (frontend) ----------
+# node_modules is huge and rebuilt by `npm install` from package-lock.json
+# (the lock file IS committed, so installs are reproducible).
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------- ML artifacts (fine-tuning) ----------
+# Model weights are GBs; GitHub rejects files > 100 MB. Weights go to
+# Hugging Face Hub, not Git. Eval RESULTS (small JSON/MD) can be committed.
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.pth
+*.ckpt
+ml/outputs/
+ml/checkpoints/
+ml/data/raw/
+wandb/
+
+# ---------- Local data / uploads ----------
+# Student PDFs and DB dumps are user data (PII) — never in Git.
+uploads/
+data/
+*.sql.gz
+*.dump
+
+# ---------- Docker / infra ----------
+# Volumes created by docker-compose for local Postgres/Redis data.
+infra/volumes/
+.terraform/
+*.tfstate*
+
+# ---------- Logs ----------
+*.log
+logs/
+
+# ---------- OS / editor junk ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+# Keep shared VS Code settings optional: ignore everything except a few.
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# ---------- Claude Code local settings (machine-specific) ----------
+.claude/settings.local.json

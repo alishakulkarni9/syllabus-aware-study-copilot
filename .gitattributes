@@ -1,0 +1,19 @@
+# Store all text files with LF line endings in the repo.
+# WHY: containers, CI and Render run Linux. A shell script saved with
+# Windows CRLF endings fails there with "\r: command not found".
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF so PowerShell/cmd run them correctly.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: Git must never try to convert or diff them.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.gguf binary
+*.safetensors binary

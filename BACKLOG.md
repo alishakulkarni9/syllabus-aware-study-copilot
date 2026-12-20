@@ -40,6 +40,12 @@ Everything we postponed, so nothing gets lost. Each item says **how** to do it, 
 - **Files:** `shared/` (router, cache)
 - **Difficulty:** medium
 
+### Static type checking
+- **Why:** catches wrong types (e.g. passing `None` where a `str` is expected) before running anything. Postponed to keep the first setup small.
+- **How:** add `mypy` (or `pyright`) to the dev dependency group, configure it in the root `pyproject.toml`, fix the reported issues, then add it as a CI step after ruff.
+- **Files:** `pyproject.toml`, `.github/workflows/`
+- **Difficulty:** easy
+
 ### Postgres row-level security
 - **Why:** defence in depth. Even buggy app code couldn't read another user's rows.
 - **How:** enable RLS on user-owned tables and set the current `user_id` per DB session; keep the app-level filters too.

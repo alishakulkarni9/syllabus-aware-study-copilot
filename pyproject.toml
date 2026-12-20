@@ -1,0 +1,41 @@
+# Workspace root. It isn't a package itself (no [build-system]); it just ties the
+# Python packages together so they share ONE virtual environment and ONE lockfile
+# (uv.lock). That's how local, CI and Docker installs stay identical.
+
+[project]
+name = "studycopilot"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+# Installing the workspace installs these members (editable, so code changes apply instantly).
+dependencies = ["api", "shared"]
+
+[tool.uv.workspace]
+members = ["backend", "shared"]
+
+[tool.uv.sources]
+api = { workspace = true }
+shared = { workspace = true }
+
+# Dev-only tools: installed locally and in CI, never in production images.
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "httpx2",  # used by FastAPI/Starlette's TestClient (it replaced httpx there)
+    "ruff>=0.8",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: errors and pyflakes, I: import order, B: common bug patterns, UP: modern syntax
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+# Our workspace packages live under */src/, where ruff can't find them on its own.
+# Without this it guesses differently per file whether they're third-party.
+known-first-party = ["api", "shared"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests", "shared/tests"]

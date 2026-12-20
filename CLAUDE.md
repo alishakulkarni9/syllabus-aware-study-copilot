@@ -105,11 +105,14 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 ### Session 2 (2026-12-20): design finalised
 - [x] Design approved and written into `docs/DESIGN.md`; `LEARNING.md` removed
 - [x] Product direction: a **planner, not a chatbot** ("plain code decides, the LLM explains"); 8 planner capabilities as action cards; hybrid search in v1; Q&A PDFs (by marks / answer an uploaded question set) as resumable background jobs; separate provider chains for interactive and bulk tasks
-- [ ] **NEXT:** local tooling setup, then the thin slice
+- [x] Python 3.12 + uv installed (docs/SETUP.md §2)
+- [x] Backend skeleton: uv workspace (`backend/`, `shared/`), typed settings, JSON logs with request IDs, `/health` + `/ready`, safe 500s; 13 tests passing, ruff clean
+- [x] Decided: Docker-light (Docker only for Postgres + Redis locally; the app runs with `uv run`)
+- [ ] **NEXT:** install Docker Desktop (with the `.wslconfig` 4 GB memory cap) → docker-compose for Postgres + pgvector and Redis
 
 ### Roadmap
-- [ ] Local tooling setup (Python, Node, Docker, Postgres + pgvector, Redis)
-- [ ] Thin slice: FastAPI skeleton + `/health` + structured logs with request IDs
+- [ ] Local tooling setup (~~Python~~ ✅, Docker, Postgres + pgvector, Redis, Node later)
+- [x] Thin slice: FastAPI skeleton + `/health` + structured logs with request IDs
 - [ ] Thin slice: PDF upload → chunk → embed → store in pgvector
 - [ ] Thin slice: retrieval → answer through a minimal router (1 provider + degradation)
 - [ ] Full router: timeouts, retries + backoff/jitter, circuit breakers, caching, per-user rate limits, provider metrics

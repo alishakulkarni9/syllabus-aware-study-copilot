@@ -1,0 +1,17 @@
+# Code used by BOTH the API and the worker (decision 0001): config, logging,
+# and later DB models, the LLM router and retrieval.
+
+[project]
+name = "shared"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic-settings>=2.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/shared"]

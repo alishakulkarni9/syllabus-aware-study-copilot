@@ -1,0 +1,21 @@
+# The HTTP API. Import name: `api`.
+
+[project]
+name = "api"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "shared",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",  # the ASGI server that runs FastAPI; [standard] adds --reload support
+]
+
+[tool.uv.sources]
+shared = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/api"]

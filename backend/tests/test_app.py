@@ -1,0 +1,66 @@
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from api.main import create_app
+from shared.config import Settings
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(create_app(Settings(app_env="ci")))
+
+
+def test_health_is_ok(client: TestClient):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_ready_reports_checks(client: TestClient):
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+
+
+def test_request_id_is_generated_when_missing(client: TestClient):
+    response = client.get("/health")
+    assert len(response.headers["x-request-id"]) == 32  # uuid4 hex
+
+
+def test_valid_incoming_request_id_is_reused(client: TestClient):
+    response = client.get("/health", headers={"X-Request-ID": "abc-123"})
+    assert response.headers["x-request-id"] == "abc-123"
+
+
+@pytest.mark.parametrize("bad_id", ["a" * 65, "has space", "<script>", "a;b"])
+def test_unsafe_incoming_request_id_is_replaced(client: TestClient, bad_id: str):
+    response = client.get("/health", headers={"X-Request-ID": bad_id})
+    assert response.headers["x-request-id"] != bad_id
+
+
+def test_unhandled_error_returns_json_500_without_details():
+    app = create_app(Settings(app_env="ci"))
+
+    @app.get("/boom")
+    async def boom():
+        raise RuntimeError("secret internal detail")
+
+    response = TestClient(app, raise_server_exceptions=False).get("/boom")
+
+    assert response.status_code == 500
+    assert response.json() == {
+        "error": "internal_error",
+        "request_id": response.headers["x-request-id"],
+    }
+    assert "secret internal detail" not in response.text
+
+
+def test_docs_are_disabled_in_production():
+    client = TestClient(create_app(Settings(app_env="production")))
+    assert client.get("/docs").status_code == 404
+
+
+def test_invalid_setting_fails_fast():
+    with pytest.raises(ValidationError):
+        Settings(app_env="staging")

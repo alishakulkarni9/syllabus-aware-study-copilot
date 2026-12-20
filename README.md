@@ -22,8 +22,8 @@ Students upload their **syllabus**, **notes (PDFs)** and **past papers**. The co
 |---|---|
 | Frontend | Next.js (Vercel) |
 | Backend API | FastAPI, Python (Render) |
-| Background jobs | Separate Render worker + Redis queue |
-| Data | PostgreSQL + pgvector (embeddings / RAG), Redis (queue, cache, rate limiting) |
+| Background jobs | Worker consuming a Postgres job queue (separate container locally) |
+| Data | PostgreSQL + pgvector (data, embeddings, jobs), Redis (cache, rate limiting) |
 | Agent tools | Custom MCP server (Python MCP SDK), usable over stdio locally and over HTTP when deployed |
 | Agent | Hand-written agent loop (plan → tool call → observe → repeat) with step limits, timeouts and traces saved to the DB |
 | Fine-tuning | QLoRA on a small Qwen model (0.5B–3B) with Unsloth on Google Colab, evaluated against the base model on a held-out set |

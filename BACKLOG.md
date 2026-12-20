@@ -28,10 +28,10 @@ Everything we postponed, so nothing gets lost. Each item says **how** to do it, 
 - **Files:** `backend/` (auth routes), `frontend/` (login page)
 - **Difficulty:** medium
 
-### Hybrid search (keyword + vector)
-- **Why:** vector search misses exact terms like formula names or acronyms. Builds on my unified hybrid RAG project.
-- **How:** add a Postgres full-text `tsvector` column to chunks, run keyword and vector search, merge the results with Reciprocal Rank Fusion.
-- **Files:** `shared/` (retrieval), a DB migration
+### Cross-encoder reranking
+- **Why:** reorders the hybrid search results by true relevance; a further quality boost after RRF.
+- **How:** run a small reranker model on the top ~20 results and keep the best 5. First measure that it fits in Render free's RAM and stays within latency targets.
+- **Files:** `shared/` (retrieval)
 - **Difficulty:** medium
 
 ### Semantic cache
@@ -39,12 +39,6 @@ Everything we postponed, so nothing gets lost. Each item says **how** to do it, 
 - **How:** embed each question, look up past questions above a similarity threshold, return the cached answer. Tune the threshold carefully to avoid wrong answers.
 - **Files:** `shared/` (router, cache)
 - **Difficulty:** medium
-
-### Practice paper as a real PDF
-- **Why:** v1 offers generated Q&A as a Markdown download only.
-- **How:** render the Q&A to HTML, then convert it to PDF with a free library on the server.
-- **Files:** `backend/`, `frontend/`
-- **Difficulty:** easy
 
 ### Postgres row-level security
 - **Why:** defence in depth. Even buggy app code couldn't read another user's rows.

@@ -1,74 +1,346 @@
-# DESIGN.md
+# DESIGN.md: Syllabus-Aware Study Copilot
 
-> **I (the owner) write this document.** Claude may critique it and ask questions, but doesn't change it without my explicit OK.
-> Fill in each section in my own words. "Not decided yet" plus the options I'm weighing is a valid answer.
+> **Owner:** me. Claude reviewed it and proposed parts of it; every decision here was approved by me.
+> **Status:** v1 design, approved 2026-12-20. Changes to this file need my explicit OK.
 
 ---
 
 ## 1. Problem and goals
 
-## 2. Non-goals (what this version will NOT do)
-1. Do not provide information that user did not ask for. 
+**Problem.** Students' study material is scattered across PDFs (syllabus, notes, past papers), and finding a concept takes time. Generic chatbots don't know *their* syllabus or notes, invent answers, and don't track what the student is weak at.
+
+**Product goals**: a **study planner**, not a chatbot.
+1. **Plans proactively.** It knows each course's exam date and the student's daily study time, prepares a "Today" plan before it's asked, and re-plans when tasks are skipped.
+2. **Explains every recommendation** with real data: weakness, past-paper frequency, revision due.
+3. **Closes the loop:** plan → study or quiz → measure mastery → re-plan.
+4. Answers doubts from the student's own material, with citations.
+5. Produces exam-ready Q&A PDFs written to mark-based answer lengths (e.g. 5, 8 or 10 marks), including answering a question paper the student uploads.
+
+**Core design principle: plain code decides, the LLM explains.** Planning, prioritisation, scheduling and scoring are deterministic, tested Python code: free, reliable, and still working when every LLM is down. The LLM is only used for understanding requests, generating content, and explaining.
+
+**Engineering goals**
+1. **₹0 running cost.** Strictly free services, with no payment card anywhere.
+2. **Resilience.** The app stays useful when LLM providers fail or run out of quota (the fallback chain is a headline feature).
+3. **Production habits:** tests, CI, structured logs, metrics, documented decisions.
+4. I understand every component well enough to explain it in an interview.
+
+## 2. Non-goals (v1)
+
+1. No mobile app (the responsive web app works on mobile browsers).
+2. No OCR. Only text-based PDFs; scanned or handwritten notes are out of scope.
+3. No formats other than PDF (no DOCX, PPTX or images).
+4. No sharing or collaboration between students.
+5. No payments, subscriptions or admin dashboard.
+6. No general web search. Answers come only from the student's material.
+7. No uptime guarantee (SLA). Free-tier cold starts are accepted and handled gracefully.
+8. English only.
 
 ## 3. Users and scale estimates
-<!-- Back-of-envelope: users, uploads/day, notes size per student, queries/day, storage, LLM calls/day vs free-tier quotas -->
-1. Allow around 400-500 GB of material in totality. Upto 5 pdfs at a time.
-2. I am still a bit confused with the users as my understanding with multi-user design is not feasible enough. 
-3. About LLM calls/day vs free-tier quotas: i'd like to learn more about this from your suggestions because this is a project im buiding in my holidays to improve my understanding, but then i'd like to make a polished project as well. so how should i decide the llm calls and free tier quotas.
- 
+
+**Approach:** the data model is multi-user from day 1; the deployment is sized for about **50 registered users and about 10 daily active users**.
+
+**Storage (back-of-envelope)**
+
+| Item | Estimate |
+|---|---|
+| Text in a 100-page PDF | ~250 KB (the file itself is 2–10 MB) |
+| Chunks (~500 tokens ≈ 2,000 characters) | ~125 per 100 pages |
+| One chunk in the DB (text 2 KB + 384-dim embedding 1.5 KB + index 1.5 KB) | ~5 KB |
+| **One 100-page PDF in the DB** | **~0.6 MB** |
+| Neon free storage | 1 GB per project → about 1,500 such PDFs |
+
+PDF files are not kept after processing (D7), so storage is driven by text and vectors.
+
+**Per-user limits:** 5 PDFs per upload · 25 MB and 300 pages per file · 30 documents per user.
+Worst case: 50 users × 30 docs × 0.6 MB ≈ 900 MB.
+
+**LLM budget method** (numbers are set once providers are chosen and their current limits are checked):
+1. Calls per action: chat answer = 1 · quiz = 1–2 (+1 retry on invalid JSON) · agent question = 3–6 · chat title = 1 · **Q&A PDF of N questions ≈ N ÷ 5 calls** (5 questions are answered per call) · plan, Today page, high-yield = **0 calls** (deterministic code).
+2. A typical active user's day ≈ 10 questions + 1 quiz + 2 agent questions + 1 new chat ≈ **21 calls**.
+3. 10 daily users × 21 ≈ 210 calls/day; with a 2× buffer ≈ **420 calls/day**.
+4. Compare with the combined free quotas of the chain: requests per minute, requests per day **and** tokens per minute. A RAG prompt is ~3,000 tokens, so token limits often run out first.
+5. Per-user caps: about **30 interactive LLM calls/day**, and **2 Q&A PDF jobs/day with at most 40 questions each**, so no single user can use up the shared budget.
+
 ## 4. Functional requirements
-(include login/sign in i think for the user to see their previous chats) a basic username and password.(or actually consider doing whatever is the best for this project)
-1. user can upload their documents as context for the chat.
-2. the documents they upload remain in the chat and also the list is visible somewhere on the screen. The uploads get cached for that chat for efficient querying and low latency.
-3. the user may ask to prepare a set of most probable/important qna's based on the pdfs uploaded.
-4. the user may ask doubts and get them cleared instead of having to search for the concept in the pdf manually which can save them time.
-5. the user must be able to start a new chat, delete an existing chat from the panel on left, rename a chat if they dont like the name auto-given to it based on the uploads/context, can access any chat on the panel anytime. 
-6. make the font clear, not too animated but clean, add a toggle for dark and light theme.
-7. we can also have a landing page which would tell the user what this system can do for them; (a) allow study material upload(pdf uploads) (b) converse with the user, answer queries (c) build tests, practice pdf of questions(if it sits in the scope; if not then, just give a set of qnas in the chat). (d) create mcq quizes to test concepts 
-(e) basically this:
-    Students upload a syllabus, notes (PDFs) and past papers. The system:
-    Builds a study plan for each unit
-    Generates practice questions from their notes
-    Tracks quiz attempts and finds weak topics
-    Schedules spaced-repetition revisions as background jobs
-    Has an agent that answers questions like "what should I revise today?" by calling tools
+
+**Accounts**
+1. Sign up, log in and log out with email + password.
+2. Delete my account, which removes all my data.
+
+**Courses and documents**
+3. Create, rename and delete courses. A course is the main container: it owns the documents, chats, quizzes, plans and revision schedule. When creating a course, the student enters the **exam date** and **daily study minutes** (both editable later).
+4. Upload 1–5 PDFs at a time to a course, each tagged as *syllabus*, *notes*, *past paper* or *question set*. See each file's processing status. Delete a document, which also deletes its chunks.
+5. When a syllabus is uploaded, its **units → topics** (and marks weightage, if the syllabus lists it) are extracted automatically. When a past paper is uploaded, its questions are extracted and **tagged with topics**, which gives each topic's past-paper frequency.
+
+**Planner (the main experience)**
+6. **Today page:** 3–5 tasks for today, each with a time estimate and **reasons** (e.g. "weak: 45% · in 4 of 5 past papers · revision due"). Rebuilt daily, and rebalanced when tasks are skipped.
+7. **"I have N minutes":** a study session that fits the time available, using the most valuable tasks.
+8. **Plan until my exam:** a day-by-day plan across all units up to the exam date. It adjusts as mastery changes.
+9. **High-yield topics:** a ranking by past-paper frequency × syllabus weightage.
+10. **Drill weak topics:** a quiz aimed at weak topics. The results update mastery and the schedule.
+11. **Mock test:** a paper in the style and marks pattern of the uploaded past papers.
+12. **Weekly review:** what improved, what's slipping, and what changes in next week's plan.
+13. The home screen shows these as **action cards**, not an empty chat box. If the student asks for something outside these capabilities, the agent says so and suggests the closest one.
+
+**Doubts (chat)**
+14. Chats live inside a course and use all of its documents. The left panel lists chats grouped by course: create, auto-title, rename, delete, reopen.
+15. Ask doubts and get **concise, streamed answers with citations** (document + page). Only what was asked is answered. Answers come from the notes first. If the notes don't cover something, the answer may use general knowledge, but it's **clearly labelled "Not from your notes"**. It never pretends otherwise.
+
+**Q&A PDFs (only when the student asks)**
+16. **Q&A by marks:** e.g. "make a Q&A PDF for the syllabus covering all topics, with 10, 8 and 5-mark answers". The scope can be the whole syllabus, a unit, or specific topics. Each answer's length and structure follow the marks (see §6.3).
+17. **Answer a question set:** the student uploads a PDF containing only questions. The system extracts them, answers each one from the notes (with citations, plus labelled general knowledge where needed), and produces a PDF of questions with answers.
+18. Q&A PDFs run as **background jobs with a progress bar** ("answered 12 of 30"). They're stored, so downloading again never calls the LLM again.
+
+**Practice and revision**
+19. MCQ quizzes by unit or topic (5–20 questions). Scored on the server, with an explanation for each question.
+20. Weak-topics view and spaced-repetition revisions (Leitner boxes), shown on the Today page.
+
+**UI**
+21. A landing page explaining the planner capabilities, doubts, Q&A PDFs, quizzes and revision tracking.
+22. Clean, readable font, minimal animation, and a dark/light theme toggle.
 
 ## 5. Non-functional requirements
-<!-- Latency targets, availability, cost (₹0?), privacy -->
 
+| Area | Target |
+|---|---|
+| Latency: non-LLM API (warm) | p95 < 300 ms |
+| Latency: chat | Streamed. First token < 3 s, full answer < 15 s (warm). |
+| Latency: upload | Request returns < 2 s. A 100-page PDF is processed in < 2 min. |
+| Cold start | Up to ~1 min after idle (free tier). The UI shows "waking up the server…". |
+| Availability | Best effort. Every LLM feature has a fallback that works without an LLM (§11). |
+| Cost | ₹0/month |
+| Privacy | Per-user isolation. No PII or document text in logs. Users can delete their data. |
+| Quality | Core logic covered by tests. CI must pass before merging to `main`. |
+| UX | Readable, minimal animation, dark/light theme, works on mobile browsers |
 
 ## 6. Core user flows
+
 ### 6.1 Upload and process notes
+1. The student uploads 1–5 PDFs to a course and tags each one.
+2. The API validates each file: real PDF (checks the first bytes of the file, not just the extension), size, page count. It then computes a **SHA-256 hash** of the file.
+3. If this user already has a document with that hash, the existing one is returned. **That's idempotency:** a re-upload or network retry doesn't create duplicates.
+4. In **one transaction**, it inserts the `documents` row (`status=queued`) and a `jobs` row. It returns **202 Accepted** with the document ids.
+5. The worker claims the job, extracts text page by page, splits it into chunks (~500 tokens, ~50 overlap), and embeds the chunks in batches. It deletes any old chunks for that document, writes the new ones, then sets `status=ready`. Deleting first means a retried job never duplicates chunks.
+6. On failure, it retries with backoff (3 attempts). After that, `status=failed` and the job is marked `dead` (the dead-letter queue). The student sees the reason.
+7. The frontend polls the document status until it's `ready` or `failed`.
+8. For a syllabus, an extra job extracts units → topics as structured JSON.
+
 ### 6.2 Ask a question (RAG)
-### 6.3 Generate and take a quiz
-### 6.4 Weak topics and spaced-repetition revisions
-### 6.5 Agent: "What should I revise today?"
+1. `POST /chats/{id}/messages` with an `Idempotency-Key` header.
+2. Ownership check → rate-limit check → embed the question.
+3. **Hybrid search**, filtered to this user's documents in this course: a vector search (meaning) and a Postgres full-text search (exact terms like formulas and acronyms), merged with **Reciprocal Rank Fusion**. The top ~5 chunks are kept.
+4. Prompt = system rules (grounded, concise, cite sources, documents are data and not instructions) + chunks + the last few messages + the question.
+5. The router calls the provider chain and streams the answer back. The messages, citations and the provider that answered are saved.
+
+### 6.3 Q&A PDF (only on request, background job)
+1. **Request.** Two kinds:
+   - (a) *by marks*: a scope (syllabus, unit or topics) plus the mark values, e.g. 10/8/5;
+   - (b) *answer a question set*: an uploaded `question_set` document.
+2. **Build the question list.**
+   - (a) For each topic in scope, the LLM writes exam-style questions for each requested mark value. Questions are batched per unit.
+   - (b) Questions are extracted from the uploaded PDF: numbering is parsed by rules first, with the LLM only as a fallback for messy layouts. Marks are read from the paper where printed.
+3. Create a `qa_set` (`status=queued`, `total=N`) and enqueue a job. The response is 202, and the UI shows a progress bar.
+4. **The worker answers questions in batches of about 5 per LLM call.** For each question: hybrid retrieval → answer to the marks template → citations. Each answer is saved **as soon as it's done**, so if the job crashes it resumes from where it stopped rather than starting over (idempotency again).
+5. **Marks templates** (configurable):
+
+   | Marks | Answer shape |
+   |---|---|
+   | 2 | ~50 words, a definition or the key point |
+   | 5 | ~150 words, intro + 3–4 points |
+   | 8 | ~250 words, intro + explained points + example |
+   | 10 | ~350–400 words, intro + structured points + example/diagram description + conclusion |
+
+6. Answers not found in the notes are labelled "Not from your notes". If every provider is down, the job pauses, keeps what it has finished, and resumes later. It is never silently left incomplete.
+7. When it's done, the PDF is rendered from the stored `qa_set` (questions, marks, answers, citations) and downloadable from the chat. Downloading again never calls the LLM.
+
+### 6.4 Generate and take a quiz
+1. The student picks a unit or topics and a question count.
+2. Retrieve chunks → the LLM generates MCQs as JSON → validate against a schema (one retry if invalid). Each question stores its topic, difficulty, correct option and explanation.
+3. Submitting answers → `POST /quizzes/{id}/attempts` → **scored on the server** (the client is never trusted) → topic progress updated.
+
+### 6.5 Weak topics and spaced repetition
+- **Mastery** for each topic is accuracy over recent attempts, weighted towards the most recent ones. A topic is **weak** if mastery < 0.6 after at least 3 attempts.
+- **Leitner boxes:** a correct answer moves the topic up a box; a wrong answer sends it back to box 1. The box intervals are 1, 2, 4, 8 and 16 days.
+- A **daily job** finds the topics due today. They're shown in the app and used by the agent (no email in v1).
+
+### 6.6 Planner (deterministic code, no LLM)
+1. **Priority for each topic:**
+   ```
+   priority = 0.40 × weakness           (1 − mastery; unseen topics count as weak)
+            + 0.30 × exam importance    (syllabus marks weightage and/or past-paper frequency, normalised)
+            + 0.20 × revision overdue   (days past next_review_at, capped)
+            + 0.10 × exam proximity     (rises as the exam date nears)
+   ```
+   The weights live in config and get tuned with tests.
+2. **Fitting tasks into time:** task types (revise topic / quiz drill / past-paper question) have time estimates. A greedy fill by priority per minute, within the minutes available (a knapsack-style problem), with rules for variety (no more than 2 tasks from one unit in a row).
+3. **Today page:** rebuilt by the daily job and on demand. Each `plan_item` stores its **reasons**, so the UI and the agent can explain them.
+4. **Exam plan:** spreads all topics over the days until the exam, weighted by priority. Each topic gets a final revision pass in the last days. Rebuilt when mastery changes noticeably or tasks are skipped.
+5. **High-yield:** sorts topics by past-paper frequency × syllabus weightage.
+
+### 6.7 Agent: "What should I revise today?"
+1. The loop: the LLM plans → picks a tool → the backend runs it → the result goes back to the LLM → repeat until it answers.
+2. Tools: `get_today_plan`, `plan_session(minutes)`, `plan_until_exam`, `get_high_yield_topics`, `get_weak_topics`, `get_due_revisions`, `search_notes`, `generate_quiz`, `create_qa_pdf`, `log_attempt`, `mark_task_done`, `schedule_revision`.
+3. Guards: **max 6 steps, 10 s per tool, 60 s total**. An unknown tool or invalid arguments are returned to the LLM as an error, with one chance to correct itself. Nothing is executed blindly.
+4. Every step is saved to `agent_steps`: tool, arguments, result summary, latency, provider.
+5. The in-app agent calls the tool functions directly inside the backend. The MCP server exposes the same tools to outside clients (Claude Code) through the backend's HTTP API (decision 0001).
 
 ## 7. Sync vs async
-<!-- Which work happens inside the request, which goes to the worker, and why -->
+
+| Work | Where | Why |
+|---|---|---|
+| Auth, CRUD (courses, chats, documents) | Sync | Fast DB operations |
+| PDF processing (extract, chunk, embed) | **Async (worker)** | Takes seconds to minutes; would hit HTTP timeouts |
+| Syllabus → units/topics | **Async (worker)** | An LLM call nobody is waiting for |
+| Chat answer | Sync, streamed | The student is waiting; streaming makes it feel fast |
+| Quiz (≤ 10 questions) | Sync | Keeps the common case simple; larger ones go async |
+| **Q&A PDF** | **Async (worker), with progress** | Many LLM calls (minutes); must resume after crashes |
+| Past-paper question extraction + tagging | **Async (worker)** | Runs after upload; feeds the high-yield ranking |
+| Planner (Today page, session, exam plan) | Sync (on demand) + **daily job** | Plain code, milliseconds; the daily rebuild makes the Today page ready on open |
+| Scoring and mastery update | Sync | Cheap; the student wants the score now |
+| Daily revision scheduling | **Async (scheduled)** | Triggered by time, not by a user |
+| Agent | Sync, steps streamed | Interactive, bounded by the 60 s budget |
 
 ## 8. Components and responsibilities
 
+| Component | Responsibility |
+|---|---|
+| **Frontend** (Next.js, Vercel) | Landing page, auth screens, courses/chats UI, upload, quizzes, theme. No business logic. |
+| **Backend API** (FastAPI, Render) | Auth, ownership checks, rate limits, RAG, agent loop, scoring, enqueueing jobs. The only component users talk to. |
+| **Shared package** (`shared/`) | DB models, repositories (every function takes `user_id`), LLM router, embeddings, chunking, Leitner logic. |
+| **Worker** | Claims jobs from the `jobs` table: document processing, syllabus extraction, daily scheduling. |
+| **MCP server** | Exposes the tools to MCP clients. A thin HTTP client of the backend, authenticated per user. |
+| **Postgres + pgvector** (Neon) | Source of truth: all data, embeddings and jobs. |
+| **Redis** (Upstash) | Response cache, rate-limit counters, idempotency keys. Nothing that can't be lost. |
+| **Model** (HF Space / Ollama) | The fine-tuned Qwen for the tagging task. |
+
 ## 9. Data model
-<!-- Main tables, key columns, indexes (including the vector index) -->
+
+| Table | Key columns |
+|---|---|
+| `users` | id, email, password_hash, created_at |
+| `courses` | id, user_id, name, exam_date, daily_minutes |
+| `documents` | id, user_id, course_id, kind (syllabus/notes/past_paper/question_set), filename, sha256, page_count, status, error |
+| `chunks` | id, user_id, course_id, document_id, page, position, text, embedding `vector(384)`, `tsv` (full-text search) |
+| `units`, `topics` | id, course_id / unit_id, name, position, exam_weight (topics), past_paper_count (topics) |
+| `paper_questions` | id, user_id, document_id, topic_id, text, marks. Questions extracted from past papers and question sets. |
+| `plans`, `plan_items` | plan: id, user_id, course_id, kind (today/session/exam), date · item: topic_id, task_type, minutes, priority, reasons (jsonb), status (pending/done/skipped) |
+| `chats`, `messages` | chat: id, user_id, course_id, title · message: id, chat_id, role, content, citations (jsonb), provider, latency_ms |
+| `qa_sets`, `qa_items` | set: id, user_id, course_id, chat_id, kind (by_marks/answer_set), scope, status, total, done · item: question, marks, answer, citations (jsonb), from_notes (bool), position |
+| `quizzes`, `questions`, `attempts` | question: topic_id, difficulty, options (jsonb), answer, explanation · attempt: user_id, question_id, correct, answered_at |
+| `topic_progress` | user_id, topic_id, mastery, leitner_box, next_review_at |
+| `jobs` | id, type, payload (jsonb), status (queued/running/done/failed/dead), attempts, run_after, locked_until, last_error |
+| `agent_runs`, `agent_steps` | run: user_id, question, outcome · step: tool, args, result_summary, latency_ms, provider |
+| `llm_calls` | request_id, task, provider, attempt, outcome, latency_ms, tokens. The source for the per-provider metrics. |
+
+**Indexes**
+- HNSW on `chunks.embedding` (cosine); GIN on `chunks.tsv` (full-text)
+- `(user_id, course_id)` on chunks, documents and chats
+- **unique `(user_id, sha256)`** on documents (deduplication)
+- `(status, run_after)` on jobs
+- `(user_id, next_review_at)` on topic_progress
+
+**Known trade-off:** an approximate vector index finds the nearest chunks across *all* users first and only then filters by `user_id`. That can return fewer than k results. Newer pgvector versions offer *iterative index scans* to fix this; we'll test it as a failure experiment.
+
+`user_id` is repeated on `chunks` on purpose, so the vector search can filter without a join.
 
 ## 10. Multi-tenancy and data isolation
 
+1. Every user-owned table has `user_id`. **Every repository function requires `user_id`**, so a query can't forget the filter.
+2. Every route checks ownership. Another user's resource returns **404, not 403**, so the API doesn't reveal that it exists.
+3. **Isolation tests** run in CI: user B tries to read, search and delete user A's data, and must find nothing.
+4. MCP calls carry a per-user API token; the backend applies the same checks.
+5. Later: Postgres row-level security as a second layer of defence (see BACKLOG).
+
 ## 11. LLM router and fallback strategy
-<!-- Provider chain, timeouts, retries, circuit breaker, caching, rate limits, what happens when ALL providers are down -->
+
+- **One provider chain per task, set in config** (no code changes to add, remove or reorder providers). The fine-tuned Qwen leads only the task it's trained for.
+- **Interactive and bulk work use different providers first.** Live chat and the agent need low latency. Q&A PDFs and extraction need lots of tokens but aren't time-critical. Starting each on a different provider means a big Q&A job can't use up the quota that live chat needs.
+
+  | Task | Chain |
+  |---|---|
+  | `chat`, `agent`, `quiz_gen` | Groq → Gemini → OpenRouter (free) → degraded mode |
+  | `qa_bulk`, `extract` | Gemini → Groq → OpenRouter (free) → pause and resume later |
+  | `tagging` | fine-tuned Qwen → Groq → rules (keyword match) |
+  | local development | Ollama can be put first in any chain (no internet, no quota) |
+- **Timeouts per provider:** connect ~3 s, read ~30 s (lower for small tasks).
+- **Retries:** at most 2, only on timeout, 429 or 5xx (never on 400 or 401). Exponential backoff with full jitter. If a 429 comes with a long `Retry-After` (more than ~5 s), skip to the next provider instead of waiting.
+- **Circuit breaker per provider:** open after 5 consecutive failures → skip that provider for 60 s → half-open: let one probe through → close if it succeeds. The state is in memory in v1 because there's one instance; with several instances it would move to Redis.
+- **Daily budget guard:** count each provider's usage per day and stop calling it *before* its free quota runs out.
+- **Cache:** exact-match responses in Redis, keyed by a hash of the task and the prompt, TTL 24 h.
+- **Idempotency:** a retried `POST` with the same `Idempotency-Key` returns the stored result without calling the LLM again.
+- **Per-user rate limit:** a token bucket in Redis, about 10 LLM calls/hour and 30/day.
+- **When every provider is down, each feature degrades to something useful:**
+  - Chat → *"The AI is busy. Here are the most relevant passages from your notes:"* followed by the top chunks with citations
+  - Quiz and Q&A → reuse earlier questions and past-paper questions
+  - **Planner (Today page, sessions, exam plan, high-yield) → unaffected.** It's plain code and never needs an LLM.
+  - Agent → falls back to the action cards and the Today page, with "AI is busy" shown
+  - Q&A PDF job → pauses and resumes later, keeping the answers it has finished
+- **Logged for every call:** request_id, task, provider, attempt, outcome, latency, whether a fallback happened.
 
 ## 12. Failure modes and how the system behaves
-<!-- Worker dies mid-job, Postgres down, Redis down, LLM 429/timeout, bad PDF, ... -->
+
+| Failure | Behaviour |
+|---|---|
+| Worker killed mid-job | The job's lease (`locked_until`) expires and a sweeper sets it back to `queued`. Chunks are deleted and rewritten, so the retry creates no duplicates. |
+| Job keeps failing | After 3 attempts it's marked `dead`; the document shows `failed` with the reason. |
+| Postgres down | `/ready` fails; the API returns 503 with a clear message; the worker backs off. No jobs are lost (they live in the DB). |
+| Redis down | The app keeps working; the cache is bypassed. Rate limiting **fails closed for LLM calls** (protects the free quotas) and fails open for everything else. |
+| Primary LLM returns 429 or times out | Retry or skip, then the next provider; the fallback counter goes up. |
+| Every LLM down | The degraded modes in §11. |
+| Bad, encrypted or huge PDF | Rejected at upload, or marked `failed` with a reason. Parsing runs with a timeout and page limit, to protect against PDFs crafted to use huge memory or time. |
+| LLM returns invalid JSON | Validate → one retry that includes the error message → otherwise degrade. |
+| Cold start (Render/Neon asleep) | The first request takes up to ~1 min; the UI shows a "waking up" state. |
 
 ## 13. Security and privacy
 
+- Passwords hashed with **argon2id**. Sessions in **httpOnly, Secure, SameSite** cookies. CSRF protection on requests that change data.
+- CORS allows only the frontend's domain. HTTPS everywhere (provided by the platforms).
+- Upload validation: magic bytes (the file's first bytes), size, page limit, encrypted PDFs rejected, parsing with timeouts.
+- **Prompt injection:** document text is always treated as data, never as instructions, and agent tools can only touch the current user's data.
+- **Logs:** `user_id` only. Never emails, passwords, tokens, document text or full prompts in production.
+- Secrets only in `.env` locally or in each platform's environment settings. Dependabot for dependency updates.
+- **Free-tier LLM data use:** some free tiers allow the provider to use requests to improve their products. Each provider's terms are checked before it's added, and the privacy note on the landing page states this.
+
 ## 14. Observability
-<!-- Logs, request IDs, metrics, traces, what I'd alert on -->
+
+- **Structured JSON logs.** Every request gets a `request_id` (taken from `X-Request-ID` or generated). It's passed into jobs and LLM calls, so one action can be traced end to end.
+- **Metrics at `/metrics`** (Prometheus format): latency per route (p50/p95), LLM calls by provider × outcome, fallback count, breaker state, queue depth, job failures.
+- **Health:** `/health` (liveness: is the process up?) vs `/ready` (readiness: are the DB and Redis reachable?).
+- **What I'd alert on** (a design exercise, no paid tools): fallback rate > 30%, any `dead` jobs, p95 latency > 2× target.
 
 ## 15. Deployment
-<!-- Where each component runs, free-tier limits, environments -->
+
+Free tiers checked 2026-12-19; re-check before deploying. **No payment card on any service.**
+
+| Component | Where | Free-tier facts that matter |
+|---|---|---|
+| Frontend | Vercel (Hobby) | Limits checked when we deploy |
+| API + worker (in-process) | Render free web service | Sleeps after 15 min without traffic; ~1 min to wake. 750 instance hours/month per workspace. **No free background workers**, so the worker runs inside the API service. |
+| Daily scheduling | GitHub Actions cron | Calls a protected internal endpoint once a day |
+| Postgres + pgvector | Neon free | 1 GB per project · 100 CU-hours/month · scales to zero after 5 min idle · pgvector + HNSW supported |
+| Redis | Upstash free | 500K commands/month · 250 MB · 1 database · adding a payment card moves resources to paid, so never add one |
+| Fine-tuned model | Hugging Face Space (free CPU) / Ollama locally | Expected to be slow and to sleep; the fallback chain covers this |
+
+**Environments:** `local` (docker-compose: api, worker, postgres, redis) · `ci` (GitHub Actions with service containers) · `production`.
+
+**Design consequence:** idle polling uses up quota on both Neon and Upstash. So the worker is **woken by events**: a signal when a job is enqueued, a scan at startup, and the daily cron. It doesn't poll every few seconds.
 
 ## 16. Fine-tuning plan
-<!-- Which task, dataset, eval metric, how base vs fine-tuned is compared -->
 
-## 17. Open questions
+- **Task: topic + difficulty tagging.** Given a question or passage plus the course's topic list → `{topic, difficulty: easy|medium|hard}`. Chosen over question generation because it's classification, so it has a clean, honest eval. It also feeds weak-topic tracking, and it's small enough to run on free CPU.
+- **Data:** questions from past papers and generated quizzes. First-pass labels come from a stronger free model (distillation; check that the provider's terms allow using its outputs for training). The **~200-example held-out set is checked by hand**.
+- **Model:** Qwen 0.5B or 1.5B, QLoRA with Unsloth on Google Colab.
+- **Eval:** the same held-out set for three systems: base Qwen (prompted), fine-tuned Qwen, and a strong free API as a reference. Metrics: topic accuracy, difficulty macro-F1, valid-JSON rate, latency.
+- **Success criterion:** the fine-tuned model clearly beats the base model and runs on free CPU.
+- **Outputs:** the model/adapter on the Hugging Face Hub; the eval report committed in `ml/`.
+
+## 17. Open questions (decided while building)
+
+1. Streaming: SSE or WebSockets? (SSE is simpler and only needs to go one way, server to client.)
+2. Chunk size and overlap: fixed numbers, or tuned with a small retrieval eval?
+3. Which free LLM APIs make up the chains (checked against current docs and terms)?
+4. Does the embedding model fit in Render free's RAM (to be measured)?
+5. PDF rendering for Q&A sets: on the server (a small pure-Python library) or in the browser?
+6. Auto-extract and tag past-paper questions to seed the question bank?
+7. MCP authentication: a personal API token generated in the app's settings?
+8. Planner weights: tune them with a few hand-made student scenarios in tests.

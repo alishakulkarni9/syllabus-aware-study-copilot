@@ -27,8 +27,9 @@ Students upload their **syllabus, notes (PDFs) and past papers**. The system:
 |---|---|
 | Frontend | Next.js on Vercel |
 | Backend | FastAPI (Python) on Render |
-| Worker | Separate Render background worker (Redis queue) |
-| Data | Postgres + pgvector (embeddings / RAG over notes); Redis (queue, cache, rate limiting) |
+| Worker | Separate container locally; runs inside the API service on Render free (no free workers there). Jobs come from a Postgres `jobs` table. |
+| Data | Postgres + pgvector (data, embeddings, job queue); Redis (cache, rate limiting, idempotency keys) |
+| Hosting | **Strictly free services only** (no payment card anywhere). Render/Vercel are used to learn deployment. |
 | MCP server | My own, Python MCP SDK. Tools: `search_notes`, `generate_quiz`, `log_attempt`, `get_weak_topics`, `schedule_revision`. Must work locally with Claude Code (stdio) AND deployed over HTTP transport. |
 | Agent | Hand-written loop: plan → tool call → observe → repeat, with step limit, timeouts, traces saved to DB |
 | Fine-tuning | QLoRA fine-tune of a small Qwen (0.5B–3B) on Google Colab with Unsloth for ONE narrow task (exam-style question generation OR topic + difficulty tagging — I choose). Held-out eval: base vs fine-tuned. |
@@ -39,7 +40,7 @@ Students upload their **syllabus, notes (PDFs) and past papers**. The system:
 ```
 frontend/          Next.js app
 backend/           FastAPI HTTP API (routes, auth, request handling)
-worker/            Background job consumer (Redis queue)
+worker/            Background job consumer (Postgres jobs table)
 shared/            Python package shared by backend + worker: DB models, LLM router, retrieval
 mcp_server/        MCP server; a thin client that calls the backend over HTTP (does NOT import shared/)
 ml/                Fine-tuning notebooks, dataset prep, eval scripts + results
@@ -85,7 +86,7 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
    - tests for core logic so I can refactor safely,
    - keep `docs/SETUP.md` (every setup step, so I can rebuild from scratch on a new machine), `docs/ARCHITECTURE.md` (how components connect, with a diagram), and `docs/decisions/` (a short note per major decision and why),
    - keep `BACKLOG.md`: everything postponed, each with HOW to do it, which files it touches, and difficulty (easy/medium/hard).
-10. **End of each session:** suggest 3–5 lines for `LEARNING.md` (I'll rewrite them in my own words), update the **Progress** checklist below, and update `BACKLOG.md`.
+10. **End of each session:** give me 3–5 key takeaways in chat, update the **Progress** checklist below, and update `BACKLOG.md`.
 11. **Be efficient with usage.** No giant rewrites, no regenerating unchanged files, ask before any large multi-file generation.
 12. **Security basics.** No secrets in code or logs; use `.env` + `.env.example`; keep each user's data isolated; keep student PII out of logs.
 
@@ -97,10 +98,14 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 - [x] Git repo created and pushed to GitHub (`syllabus-aware-study-copilot`)
 - [x] `.gitignore`, `.gitattributes`, `README.md`
 - [x] Folder structure approved; code sharing = shared package + MCP over HTTP (decision 0001)
-- [x] `CLAUDE.md`, `LEARNING.md`, `BACKLOG.md`, docs templates, `.env.example`
+- [x] `CLAUDE.md`, `BACKLOG.md`, docs templates, `.env.example`
 - [x] First `docs/DESIGN.md` draft written; Claude reviewed it against current free-tier limits (Render, Neon, Upstash)
 - [x] Approved in principle: course-centric model, own email/password auth, Postgres jobs queue, worker in-process on Render free, local embeddings, tagging as the fine-tune task, strictly free services only
-- [ ] **NEXT (session 2):** I re-read the compact design list → approve → Claude writes it into `docs/DESIGN.md` (plus decision notes) → update the component table above → start local tooling setup
+
+### Session 2 (2026-12-20): design finalised
+- [x] Design approved and written into `docs/DESIGN.md`; `LEARNING.md` removed
+- [x] Product direction: a **planner, not a chatbot** ("plain code decides, the LLM explains"); 8 planner capabilities as action cards; hybrid search in v1; Q&A PDFs (by marks / answer an uploaded question set) as resumable background jobs; separate provider chains for interactive and bulk tasks
+- [ ] **NEXT:** local tooling setup, then the thin slice
 
 ### Roadmap
 - [ ] Local tooling setup (Python, Node, Docker, Postgres + pgvector, Redis)
@@ -108,9 +113,12 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 - [ ] Thin slice: PDF upload → chunk → embed → store in pgvector
 - [ ] Thin slice: retrieval → answer through a minimal router (1 provider + degradation)
 - [ ] Full router: timeouts, retries + backoff/jitter, circuit breakers, caching, per-user rate limits, provider metrics
-- [ ] Worker + Redis queue (async PDF processing, retries, dead-letter queue)
-- [ ] Study plans per unit
-- [ ] Quiz generation + attempt logging + weak-topic detection
+- [ ] Worker + Postgres job queue (async PDF processing, retries, dead-letter queue)
+- [ ] Hybrid search (vector + full-text, Reciprocal Rank Fusion)
+- [ ] Syllabus → units/topics extraction; past-paper question extraction + tagging
+- [ ] Planner core (priority scoring, time fitting): Today page, "I have N minutes", exam plan, high-yield
+- [ ] Q&A PDF jobs (by marks / answer a question set), with progress and resume
+- [ ] Quiz generation + attempt logging + weak-topic detection; mock test; weekly review
 - [ ] Spaced-repetition scheduling (background jobs)
 - [ ] MCP server (stdio locally, HTTP deployed)
 - [ ] Agent loop (step limit, timeouts, traces in DB)
@@ -118,4 +126,4 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 - [ ] Frontend (Next.js)
 - [ ] Docker images + docker-compose for everything
 - [ ] GitHub Actions CI (lint → test → build → deploy hook)
-- [ ] Deploy: Render (API + worker), Vercel (frontend), HF Space (model)
+- [ ] Deploy (free tiers): Render (API with in-process worker), Vercel (frontend), Neon (Postgres), Upstash (Redis), HF Space (model)

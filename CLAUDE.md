@@ -115,7 +115,7 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 - [ ] Full router: timeouts, retries + backoff/jitter, circuit breakers, caching, per-user rate limits, provider metrics
 - [ ] Worker + Postgres job queue (async PDF processing, retries, dead-letter queue)
 - [ ] Hybrid search (vector + full-text, Reciprocal Rank Fusion)
-- [ ] Syllabus → units/topics extraction; past-paper question extraction + tagging
+- [ ] Syllabus (PDF or image via a vision LLM) → units/topics → student review → topic-to-material map + coverage report; topic importance; past-paper question extraction + tagging
 - [ ] Planner core (priority scoring, time fitting): Today page, "I have N minutes", exam plan, high-yield
 - [ ] Q&A PDF jobs (by marks / answer a question set), with progress and resume
 - [ ] Quiz generation + attempt logging + weak-topic detection; mock test; weekly review

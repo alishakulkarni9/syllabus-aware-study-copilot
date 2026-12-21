@@ -9,15 +9,27 @@ doesn't do any work (no logging setup or connections just because of an import).
 """
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
+import redis
 from fastapi import FastAPI
 
 from api.health import router as health_router
 from api.middleware import RequestIdMiddleware
 from shared.config import Settings, get_settings
+from shared.db import make_engine, make_session_factory
 from shared.logs import configure_logging
 
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    yield
+    # Shutdown: close pooled connections cleanly instead of letting them be cut off.
+    app.state.db_engine.dispose()
+    app.state.redis.close()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -31,6 +43,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Study Copilot API",
         version="0.1.0",
         openapi_url=None if is_production else "/openapi.json",
+        lifespan=lifespan,
+    )
+
+    # Created once per app and shared by all requests. Neither connects yet:
+    # connections are opened on first use, so the app starts even if a dependency
+    # is down (and /ready reports it).
+    app.state.db_engine = make_engine(settings.database_url)
+    app.state.session_factory = make_session_factory(app.state.db_engine)
+    app.state.redis = redis.Redis.from_url(
+        settings.redis_url, socket_connect_timeout=2, socket_timeout=2
     )
 
     app.add_middleware(RequestIdMiddleware)

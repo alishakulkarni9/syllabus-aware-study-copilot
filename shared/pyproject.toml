@@ -7,6 +7,11 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic-settings>=2.6",
+    "sqlalchemy>=2.0.36",
+    "psycopg[binary]>=3.2",  # Postgres driver (v3); [binary] = prebuilt, no compiler needed
+    "pgvector>=0.3",         # the Vector column type for SQLAlchemy
+    "alembic>=1.14",         # database migrations
+    "redis>=5.2",
 ]
 
 [build-system]

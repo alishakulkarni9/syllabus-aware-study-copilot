@@ -1,0 +1,52 @@
+# Local development dependencies only. The app itself runs with `uv run`.
+#
+# Usage (from the repo root):
+#   docker compose -f infra/compose.yaml up -d      start both in the background
+#   docker compose -f infra/compose.yaml ps         status (wait for "healthy")
+#   docker compose -f infra/compose.yaml down       stop (Postgres data is kept)
+#   docker compose -f infra/compose.yaml down -v    stop AND delete all data
+#
+# The credentials below are LOCAL-ONLY dev values: the ports are bound to
+# 127.0.0.1, so nothing outside this laptop can reach them. Production uses
+# Neon and Upstash, with credentials set in Render's environment settings.
+
+name: studycopilot
+
+services:
+  postgres:
+    # Postgres 17 with the pgvector extension already compiled in. The extension
+    # is switched on by a migration, so the same migration also works on Neon.
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: studycopilot
+      POSTGRES_PASSWORD: studycopilot_dev
+      POSTGRES_DB: studycopilot
+    ports:
+      # 127.0.0.1 = reachable only from this laptop. Without it, Docker would
+      # expose the database to every device on your Wi-Fi network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # A named volume, so data survives `down` and laptop restarts.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # "healthy" means Postgres is actually accepting connections, not just started.
+      test: ["CMD-SHELL", "pg_isready -U studycopilot -d studycopilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    # No persistence on purpose: Redis only holds cache, rate-limit counters and
+    # idempotency keys, none of which may be data we can't afford to lose (see DESIGN.md §8).
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

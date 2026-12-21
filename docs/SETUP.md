@@ -123,17 +123,45 @@ docker info --format "{{.MemTotal}}"      # about 4000000000 (the .wslconfig cap
 | MemTotal is about 8 GB | The file was saved as `.wslconfig.txt`: `Rename-Item "$env:USERPROFILE\.wslconfig.txt" ".wslconfig"`, then `wsl --shutdown` and restart Docker |
 | Notepad says "invalid file name" | You're in cmd: use `%USERPROFILE%`, or switch to PowerShell |
 
-## 5. Postgres + pgvector
-_(to do)_
+## 5. Postgres + pgvector and Redis (Docker) ✅
 
-## 6. Redis
-_(to do)_
+Both run from `infra/compose.yaml`. Docker Desktop must show **Engine running** first.
 
-## 7. Environment variables (`.env`)
-_(to do)_
+```powershell
+docker compose -f infra/compose.yaml up -d      # start both in the background
+docker compose -f infra/compose.yaml ps         # both should be "Up … (healthy)"
+docker compose -f infra/compose.yaml down       # stop (data kept in the pgdata volume)
+docker compose -f infra/compose.yaml down -v    # stop AND delete all data
+```
 
-## 8. Database migrations
-_(to do)_
+### Verify
+```powershell
+docker compose -f infra/compose.yaml exec postgres psql -U studycopilot -d studycopilot -c "SELECT name, default_version FROM pg_available_extensions WHERE name = 'vector';"
+# → vector | 1.0.0
+docker compose -f infra/compose.yaml exec redis redis-cli ping
+# → PONG
+```
+
+### Common errors
+| Error | Fix |
+|---|---|
+| `failed to connect to the docker API … dockerDesktopLinuxEngine` | The engine isn't running yet. Wait for "Engine running" in Docker Desktop. |
+| `port is already allocated` (5432) | A Windows Postgres is running. Stop it in Services, or map `127.0.0.1:5433:5432` and use port 5433 in `.env`. |
+| `no configuration file provided` | Run from the repo root and include `-f infra/compose.yaml` |
+
+## 6. Environment variables (`.env`)
+```powershell
+Copy-Item .env.example .env
+```
+The local `DATABASE_URL` and `REDIS_URL` in `.env.example` already match `infra/compose.yaml`. API keys are filled in when each provider is added.
+
+## 7. Database migrations (Alembic)
+Run from the repo root, with Postgres running:
+```powershell
+uv run alembic upgrade head    # apply all migrations
+uv run alembic current         # show which migration the DB is at
+```
+Expected: log lines `Running upgrade  -> 0001`, then `uv run alembic current` prints `0001 (head)`.
 
 ## 9. Ollama (local model)
 _(to do)_

@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     app_env: Literal["local", "ci", "production"] = "local"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
+    # No defaults on purpose: if these are missing, the app refuses to start.
+    database_url: str
+    redis_url: str
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -76,8 +76,52 @@ Every setup step, written so I can rebuild this project from scratch on a new ma
 ## 3. Node.js tooling
 _(to do)_
 
-## 4. Docker Desktop
-_(to do)_
+## 4. Docker Desktop ✅
+
+Docker only runs **Postgres + pgvector and Redis** locally; the app itself runs with `uv run` ("Docker-light"). Docker Desktop is free for personal and educational use.
+
+**Prerequisites:** virtualization enabled (Task Manager → Performance → CPU) and WSL 2 (`wsl --status` shows `Default Version: 2`).
+
+### Steps
+1. **Cap WSL's memory.** WSL 2 is one VM shared by Ubuntu and Docker; by default it can use half your RAM.
+   ```powershell
+   notepad "$env:USERPROFILE\.wslconfig"
+   ```
+   Paste in the following and save. It must be named `.wslconfig`, not `.wslconfig.txt`.
+   ```ini
+   [wsl2]
+   memory=4GB
+   processors=4
+   swap=2GB
+   ```
+   Then restart the WSL VM so the limit applies. Nothing is deleted.
+   ```powershell
+   wsl --shutdown
+   ```
+   (In cmd, use `%USERPROFILE%` instead of `$env:USERPROFILE`.)
+2. Update WSL: `wsl --update`
+3. Download **Docker Desktop for Windows – x86_64** from docs.docker.com and run the installer. Choose **Per-user installation** and the **WSL 2** backend (not Docker VMM: a per-user VMM install needs Windows Hypervisor Platform enabled by an admin, and `.wslconfig` doesn't apply to it).
+4. Open Docker Desktop, accept the agreement, skip sign-in, and wait for **"Engine running"**.
+5. Settings → General → turn **off** "Start Docker Desktop when you sign in". Start it only when coding; quit it from the tray when done.
+
+### Verify (in a NEW PowerShell window)
+```powershell
+docker --version                          # Docker version 29.x (tested: 29.10.2)
+docker compose version                    # Docker Compose version v5.x (tested: v5.8.1)
+docker run --rm hello-world               # prints "Hello from Docker!"
+docker info --format "{{.MemTotal}}"      # about 4000000000 (the .wslconfig cap)
+```
+
+### Common errors
+| Error | Fix |
+|---|---|
+| `docker` is not recognized | The terminal was opened before the install. Open a new one. |
+| `error during connect … docker_engine` | Docker Desktop isn't running. Open it and wait for "Engine running". |
+| Stuck on "Starting…" | Quit Docker from the tray → `wsl --shutdown` → open Docker again |
+| "WSL update required" | `wsl --update`, then restart Docker Desktop |
+| `hello-world` times out | Turn off VPN or proxy, or try another network |
+| MemTotal is about 8 GB | The file was saved as `.wslconfig.txt`: `Rename-Item "$env:USERPROFILE\.wslconfig.txt" ".wslconfig"`, then `wsl --shutdown` and restart Docker |
+| Notepad says "invalid file name" | You're in cmd: use `%USERPROFILE%`, or switch to PowerShell |
 
 ## 5. Postgres + pgvector
 _(to do)_

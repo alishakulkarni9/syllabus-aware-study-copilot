@@ -108,10 +108,13 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 - [x] Python 3.12 + uv installed (docs/SETUP.md §2)
 - [x] Backend skeleton: uv workspace (`backend/`, `shared/`), typed settings, JSON logs with request IDs, `/health` + `/ready`, safe 500s; 13 tests passing, ruff clean
 - [x] Decided: Docker-light (Docker only for Postgres + Redis locally; the app runs with `uv run`)
-- [ ] **NEXT:** install Docker Desktop (with the `.wslconfig` 4 GB memory cap) → docker-compose for Postgres + pgvector and Redis
+
+### Session 3 (2026-12-21): Docker
+- [x] Docker Desktop installed (per-user, WSL 2 backend), WSL capped at 4 GB via `.wslconfig` (docs/SETUP.md §4)
+- [ ] **NEXT:** `infra/compose.yaml` for Postgres + pgvector and Redis (plan already explained; waiting for my "go")
 
 ### Roadmap
-- [ ] Local tooling setup (~~Python~~ ✅, Docker, Postgres + pgvector, Redis, Node later)
+- [ ] Local tooling setup (~~Python~~ ✅, ~~Docker~~ ✅, Postgres + pgvector, Redis, Node later)
 - [x] Thin slice: FastAPI skeleton + `/health` + structured logs with request IDs
 - [ ] Thin slice: PDF upload → chunk → embed → store in pgvector
 - [ ] Thin slice: retrieval → answer through a minimal router (1 provider + degradation)

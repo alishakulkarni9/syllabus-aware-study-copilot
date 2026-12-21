@@ -8,6 +8,7 @@ dependencies = [
     "shared",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",  # the ASGI server that runs FastAPI; [standard] adds --reload support
+    "python-multipart>=0.0.18",  # lets FastAPI read file uploads (multipart/form-data)
 ]
 
 [tool.uv.sources]

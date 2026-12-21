@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 import redis
 from fastapi import FastAPI
 
+from api.courses import router as courses_router
 from api.health import router as health_router
 from api.middleware import RequestIdMiddleware
 from shared.config import Settings, get_settings
@@ -46,6 +47,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.state.settings = settings
+
     # Created once per app and shared by all requests. Neither connects yet:
     # connections are opened on first use, so the app starts even if a dependency
     # is down (and /ready reports it).
@@ -57,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.add_middleware(RequestIdMiddleware)
     app.include_router(health_router)
+    app.include_router(courses_router)
 
     logger.info("app_created", extra={"env": settings.app_env})
     return app

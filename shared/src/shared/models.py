@@ -24,6 +24,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -100,6 +101,22 @@ class Document(Base):
     status: Mapped[str] = mapped_column(String(20), server_default=sql_text("'queued'"))
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
+
+
+class DocumentFile(Base):
+    """An uploaded file's bytes, kept ONLY until processing succeeds (DESIGN.md D7).
+
+    WHY in the database and not on disk: Render's disk is wiped on every restart, so a
+    file saved there could vanish before the worker reads it. Here the bytes are saved
+    in the same transaction as the document and its job, so they can't get out of step.
+    """
+
+    __tablename__ = "document_files"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    content: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Chunk(Base):

@@ -24,9 +24,7 @@ EMBEDDING_DIM = 384
 
 
 def _uuid_pk() -> sa.Column:
-    return sa.Column(
-        "id", sa.Uuid(), primary_key=True, server_default=sa.text("gen_random_uuid()")
-    )
+    return sa.Column("id", sa.Uuid(), primary_key=True, server_default=sa.text("gen_random_uuid()"))
 
 
 def _created_at() -> sa.Column:

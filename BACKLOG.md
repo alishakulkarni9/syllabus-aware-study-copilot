@@ -46,6 +46,18 @@ Everything we postponed, so nothing gets lost. Each item says **how** to do it, 
 - **Files:** `pyproject.toml`, `.github/workflows/`
 - **Difficulty:** easy
 
+### Separate test database
+- **Why:** integration tests currently write to the local dev database, so test courses and users accumulate there.
+- **How:** create a `studycopilot_test` database in compose (an init script, or `POSTGRES_MULTIPLE_DATABASES`), point tests at it with a `TEST_DATABASE_URL`, run `alembic upgrade head` in a session-scoped fixture, and wrap each test in a transaction that's rolled back.
+- **Files:** `infra/compose.yaml`, `backend/tests/conftest.py`, `.env.example`
+- **Difficulty:** medium
+
+### Handle concurrent duplicate uploads
+- **Why:** two simultaneous uploads of the same file can both pass the duplicate check; the second then hits the unique constraint and returns a 500.
+- **How:** catch `IntegrityError` on commit in `upload_documents`, roll back, then look up and return the existing document with `duplicate: true`.
+- **Files:** `backend/src/api/courses.py`, `backend/tests/test_courses.py`
+- **Difficulty:** easy
+
 ### Postgres row-level security
 - **Why:** defence in depth. Even buggy app code couldn't read another user's rows.
 - **How:** enable RLS on user-owned tables and set the current `user_id` per DB session; keep the app-level filters too.

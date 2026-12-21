@@ -1,5 +1,3 @@
-import socket
-
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -39,20 +37,8 @@ def test_ready_is_503_when_dependencies_are_down(client: TestClient):
     }
 
 
-def _port_open(port: int) -> bool:
-    with socket.socket() as sock:
-        sock.settimeout(0.5)
-        return sock.connect_ex(("127.0.0.1", port)) == 0
-
-
-@pytest.mark.skipif(
-    not (_port_open(5432) and _port_open(6379)),
-    reason="needs local Postgres and Redis (docker compose -f infra/compose.yaml up -d)",
-)
-def test_ready_is_ok_with_local_services():
-    # Uses the real DATABASE_URL / REDIS_URL from .env.
-    client = TestClient(create_app(Settings(app_env="ci")))
-    response = client.get("/ready")
+def test_ready_is_ok_with_local_services(live_client: TestClient):
+    response = live_client.get("/ready")
     assert response.status_code == 200
     assert response.json()["checks"] == {"postgres": "ok", "redis": "ok"}
 

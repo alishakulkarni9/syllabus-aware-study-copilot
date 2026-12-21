@@ -12,6 +12,9 @@ dependencies = [
     "pgvector>=0.3",         # the Vector column type for SQLAlchemy
     "alembic>=1.14",         # database migrations
     "redis>=5.2",
+    "pypdf>=6.0",       # PDF text extraction (pure Python, permissive licence)
+    "fastembed>=0.10",  # local embeddings via ONNX: no PyTorch, no API calls
+    "requests>=2.32",   # HTTP calls to LLM providers (listed directly, not relied on via fastembed)
 ]
 
 [build-system]

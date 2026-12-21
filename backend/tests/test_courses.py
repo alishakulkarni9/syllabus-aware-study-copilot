@@ -67,6 +67,15 @@ def _upload(client: TestClient, course_id: str, *files: bytes, kind: str = "note
     return client.post(f"/courses/{course_id}/documents", files=multipart, data={"kind": kind})
 
 
+def test_get_one_course(live_client: TestClient):
+    course_id = _create_course(live_client)
+
+    response = live_client.get(f"/courses/{course_id}")
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Operating Systems"
+
+
 def test_upload_saves_document_file_and_job(live_client: TestClient, live_app: FastAPI):
     course_id = _create_course(live_client)
 
@@ -120,6 +129,7 @@ def test_another_users_course_is_invisible(live_client: TestClient, live_app: Fa
         session.commit()
         other_course_id = str(other_course.id)
 
+    assert live_client.get(f"/courses/{other_course_id}").status_code == 404
     assert live_client.get(f"/courses/{other_course_id}/documents").status_code == 404
     assert _upload(live_client, other_course_id, fake_pdf()).status_code == 404
     assert other_course_id not in {c["id"] for c in live_client.get("/courses").json()}

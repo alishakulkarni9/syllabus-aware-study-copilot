@@ -9,17 +9,20 @@ doesn't do any work (no logging setup or connections just because of an import).
 """
 
 import logging
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import redis
 from fastapi import FastAPI
 
+from api.ask import router as ask_router
 from api.courses import router as courses_router
 from api.health import router as health_router
 from api.middleware import RequestIdMiddleware
 from shared.config import Settings, get_settings
 from shared.db import make_engine, make_session_factory
+from shared.llm import build_router
 from shared.logs import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -41,7 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # so they're switched off in production.
     is_production = settings.app_env == "production"
     app = FastAPI(
-        title="Study Copilot API",
+        title="Study Copilot",
         version="0.1.0",
         openapi_url=None if is_production else "/openapi.json",
         lifespan=lifespan,
@@ -58,9 +61,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.redis_url, socket_connect_timeout=2, socket_timeout=2
     )
 
+    # The embedding model is loaded on first use (see api.deps.get_embedder).
+    app.state.embedder = None
+    app.state.embedder_lock = threading.Lock()
+    app.state.llm_router = build_router(settings)
+
     app.add_middleware(RequestIdMiddleware)
     app.include_router(health_router)
     app.include_router(courses_router)
+    app.include_router(ask_router)
 
     logger.info("app_created", extra={"env": settings.app_env})
     return app

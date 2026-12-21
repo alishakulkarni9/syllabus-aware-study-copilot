@@ -64,6 +64,9 @@ ml/checkpoints/
 ml/data/raw/
 wandb/
 
+# ---------- Downloaded models (re-downloaded automatically) ----------
+.cache/
+
 # ---------- Local data / uploads ----------
 # Student PDFs and DB dumps are user data (PII) — never in Git.
 uploads/

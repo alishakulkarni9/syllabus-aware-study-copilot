@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from shared.models import User
+from shared.retrieval import QueryEmbedder
 
 DEV_USER_EMAIL = "dev@localhost"
 
@@ -46,3 +47,24 @@ def get_current_user(request: Request, session: DbSession) -> User:
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_embedder(request: Request) -> QueryEmbedder:
+    """The embedding model, loaded on FIRST use and then shared by all requests.
+
+    WHY lazily: loading takes seconds and ~100+ MB of RAM; doing it at startup would
+    slow every restart and every test, even ones that never search.
+    WHY the lock: two requests arriving together must not both load the model.
+    The second `is None` check (inside the lock) is "double-checked locking".
+    """
+    state = request.app.state
+    if state.embedder is None:
+        with state.embedder_lock:
+            if state.embedder is None:
+                from shared.embeddings import LocalEmbedder  # heavy import, only when needed
+
+                state.embedder = LocalEmbedder(cache_dir=state.settings.model_cache_dir)
+    return state.embedder
+
+
+EmbedderDep = Annotated[QueryEmbedder, Depends(get_embedder)]

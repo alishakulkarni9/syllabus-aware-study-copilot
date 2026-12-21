@@ -7,14 +7,15 @@ name = "studycopilot"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 # Installing the workspace installs these members (editable, so code changes apply instantly).
-dependencies = ["api", "shared"]
+dependencies = ["api", "shared", "worker"]
 
 [tool.uv.workspace]
-members = ["backend", "shared"]
+members = ["backend", "shared", "worker"]
 
 [tool.uv.sources]
 api = { workspace = true }
 shared = { workspace = true }
+worker = { workspace = true }
 
 # Dev-only tools: installed locally and in CI, never in production images.
 [dependency-groups]
@@ -35,7 +36,7 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.ruff.lint.isort]
 # Our workspace packages live under */src/, where ruff can't find them on its own.
 # Without this it guesses differently per file whether they're third-party.
-known-first-party = ["api", "shared"]
+known-first-party = ["api", "shared", "worker"]
 
 [tool.pytest.ini_options]
-testpaths = ["backend/tests", "shared/tests"]
+testpaths = ["backend/tests", "shared/tests", "worker/tests"]

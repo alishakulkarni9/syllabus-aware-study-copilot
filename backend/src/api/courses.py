@@ -84,6 +84,11 @@ def list_courses(user: CurrentUser, session: DbSession) -> list[CourseOut]:
     return [CourseOut.model_validate(course) for course in courses]
 
 
+@router.get("/{course_id}")
+def get_course(course_id: uuid.UUID, user: CurrentUser, session: DbSession) -> CourseOut:
+    return CourseOut.model_validate(get_owned_course(session, user, course_id))
+
+
 @router.post("/{course_id}/documents", status_code=202)
 def upload_documents(
     course_id: uuid.UUID,
@@ -121,6 +126,13 @@ def upload_documents(
             ).one_or_none()
         )
         if existing is not None:
+            if existing.status == "failed":
+                # Uploading a failed document again means "try again": without this,
+                # duplicate detection would return the failed document forever.
+                existing.status = "queued"
+                existing.error = None
+                session.merge(DocumentFile(document_id=existing.id, content=content))
+                enqueue(session, "process_document", {"document_id": str(existing.id)})
             results.append(_uploaded(existing, duplicate=True))
             continue
 

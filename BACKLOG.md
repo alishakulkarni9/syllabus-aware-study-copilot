@@ -58,12 +58,55 @@ Everything we postponed, so nothing gets lost. Each item says **how** to do it, 
 - **Files:** `backend/src/api/courses.py`, `backend/tests/test_courses.py`
 - **Difficulty:** easy
 
+### Job lease heartbeat
+- **Why:** a job running longer than its 5-minute lease can be claimed again by another worker while still running.
+- **How:** while a handler runs, a background thread extends `locked_until` every ~60 s (`UPDATE jobs SET locked_until = now() + interval '5 minutes' WHERE id = … AND status = 'running'`); stop it when the job finishes.
+- **Files:** `shared/src/shared/jobs.py`, `worker/src/worker/loop.py`
+- **Difficulty:** medium
+
 ### Postgres row-level security
 - **Why:** defence in depth. Even buggy app code couldn't read another user's rows.
 - **How:** enable RLS on user-owned tables and set the current `user_id` per DB session; keep the app-level filters too.
 - **Files:** DB migrations, `shared/` (DB session setup)
 - **Difficulty:** hard
 
+### Generate frontend types from the API
+- **Why:** `frontend/src/lib/api.ts` copies the backend's Pydantic models by hand, so the two can drift apart without any error.
+- **How:** run `openapi-typescript` against `http://127.0.0.1:8000/openapi.json` to generate a `types.ts`; import from it in `api.ts`; add an npm script and a CI check that the file is up to date.
+- **Files:** `frontend/src/lib/`, `frontend/package.json`, CI
+- **Difficulty:** easy
+
+### Live document status via Server-Sent Events
+- **Why:** the Materials panel asks the server every 2 s while a file is processing. Fine for one student; wasteful at scale.
+- **How:** add `GET /courses/{id}/documents/events` that streams status changes (FastAPI `StreamingResponse` with `text/event-stream`; the worker publishes changes with Postgres `LISTEN/NOTIFY` or Redis pub/sub); use `EventSource` in the frontend.
+- **Files:** `backend/src/api/courses.py`, `worker/`, `frontend/src/components/Materials.tsx`
+- **Difficulty:** medium
+
+### Saved chats
+- **Why:** the chat disappears on refresh.
+- **How:** add `chats` and `messages` tables (DESIGN.md), save each question and answer in `/ask`, add `GET /courses/{id}/chats`, and load the history in `AskPanel`.
+- **Files:** migration, `shared/models.py`, `backend/src/api/ask.py`, `frontend/src/components/AskPanel.tsx`
+- **Difficulty:** medium
+
+### Streaming answers
+- **Why:** the student waits for the whole answer (a few seconds) with only a "Searching…" line.
+- **How:** call Groq with `stream: true`, return a `StreamingResponse` (SSE) from `/ask`, render tokens as they arrive; send the sources first in their own event.
+- **Files:** `shared/llm.py`, `backend/src/api/ask.py`, `frontend/src/components/AskPanel.tsx`
+- **Difficulty:** medium
+
+### Upload size through Vercel
+- **Why:** in production, uploads go browser → Vercel rewrite → Render. Vercel may limit request body size below our 25 MB.
+- **How:** check Vercel's current limits at deploy time. If they're too low, upload straight to the backend (enable CORS for the Vercel domain only) or use a presigned upload URL.
+- **Files:** `frontend/next.config.ts`, `backend/src/api/main.py`
+- **Difficulty:** medium
+
+### Dark mode
+- **Why:** many students study at night.
+- **How:** add dark values for the `brand-*` and background colours in `globals.css` under `@media (prefers-color-scheme: dark)`, then add `dark:` classes where needed.
+- **Files:** `frontend/src/app/globals.css`, components
+- **Difficulty:** easy
+
 ## Done
 
-_(empty)_
+- Per-user daily limit on questions (Redis fixed window, fails open if Redis is down): `backend/src/api/rate_limit.py`
+- Citation clean-up: 【n】 becomes [n], and citations that point at no source are removed: `shared/src/shared/answering.py`

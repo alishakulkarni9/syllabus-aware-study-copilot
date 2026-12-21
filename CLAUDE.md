@@ -111,16 +111,22 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 
 ### Session 3 (2026-12-21): Docker
 - [x] Docker Desktop installed (per-user, WSL 2 backend), WSL capped at 4 GB via `.wslconfig` (docs/SETUP.md §4)
-- [ ] **NEXT:** `infra/compose.yaml` for Postgres + pgvector and Redis (plan already explained; waiting for my "go")
+- [x] `infra/compose.yaml`: Postgres + pgvector and Redis; SQLAlchemy models + Alembic migrations; real `/ready`
+- [x] Courses + PDF upload (dedup by SHA-256, staging table, job enqueued in the same transaction)
+- [x] Worker: Postgres job queue (`SKIP LOCKED`, leases, retries with backoff + jitter, dead jobs); PDF → chunks → local embeddings → pgvector
+- [x] Ask: hybrid search (vector + full-text, RRF) → Groq through a thin router → cited answer; falls back to the passages when no LLM is available; daily per-user limit (Redis); citation clean-up
+- [x] Node.js installed; Next.js 16 frontend: courses, drag-and-drop upload with live status, chat with Markdown answers and clickable citations (brand colour: muted red)
+- [x] Groq + Gemini keys in `.env` (Gemini not used yet)
+- [ ] **NEXT (Day 2):** commit today's work; syllabus → topics; Q&A PDF by marks; Today planner
 
 ### Roadmap
-- [ ] Local tooling setup (~~Python~~ ✅, ~~Docker~~ ✅, Postgres + pgvector, Redis, Node later)
+- [x] Local tooling setup (Python, Docker, Postgres + pgvector, Redis, Node)
 - [x] Thin slice: FastAPI skeleton + `/health` + structured logs with request IDs
-- [ ] Thin slice: PDF upload → chunk → embed → store in pgvector
-- [ ] Thin slice: retrieval → answer through a minimal router (1 provider + degradation)
+- [x] Thin slice: PDF upload → chunk → embed → store in pgvector
+- [x] Thin slice: retrieval → answer through a minimal router (1 provider + degradation)
 - [ ] Full router: timeouts, retries + backoff/jitter, circuit breakers, caching, per-user rate limits, provider metrics
-- [ ] Worker + Postgres job queue (async PDF processing, retries, dead-letter queue)
-- [ ] Hybrid search (vector + full-text, Reciprocal Rank Fusion)
+- [x] Worker + Postgres job queue (async PDF processing, retries, dead-letter queue)
+- [x] Hybrid search (vector + full-text, Reciprocal Rank Fusion)
 - [ ] Syllabus (PDF or image via a vision LLM) → units/topics → student review → topic-to-material map + coverage report; topic importance; past-paper question extraction + tagging
 - [ ] Planner core (priority scoring, time fitting): Today page, "I have N minutes", exam plan, high-yield
 - [ ] Q&A PDF jobs (by marks / answer a question set), with progress and resume

@@ -73,8 +73,26 @@ Every setup step, written so I can rebuild this project from scratch on a new ma
 | Antivirus quarantines `uv.exe` | Restore it in Windows Security → Protection history |
 | `python` opens the Microsoft Store | Harmless (we use `uv run python`). Turn off the alias in Settings → Apps → Advanced app settings → App execution aliases. |
 
-## 3. Node.js tooling
-_(to do)_
+## 3. Node.js + the frontend ✅
+1. Install the **LTS** Windows installer (`.msi`) from https://nodejs.org. Accept the defaults, but untick "Automatically install the necessary tools" (Chocolatey).
+2. In a **new** PowerShell window: `node -v` (v24+ or v26+) and `npm -v`.
+3. The app in `frontend/` was created with:
+   ```powershell
+   npx create-next-app@latest frontend --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --yes
+   ```
+   On a new machine, skip this and run `npm install` inside `frontend/` instead.
+4. Run it (the backend must be running too, see §8):
+   ```powershell
+   cd frontend
+   npm run dev        # http://localhost:3000
+   ```
+   The browser calls `/backend/...` on port 3000, and Next.js forwards those calls to FastAPI on port 8000 (`frontend/next.config.ts`). To point it somewhere else, set `BACKEND_URL`.
+
+| Problem | Fix |
+|---|---|
+| `npx.ps1 cannot be loaded because running scripts is disabled` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, then answer `Y` |
+| `node` is not recognized | Close every terminal (VS Code too) and open a new one |
+| The page says "Can't reach the server" or shows a 500 | The API (uvicorn) isn't running on port 8000 |
 
 ## 4. Docker Desktop ✅
 
@@ -162,6 +180,28 @@ uv run alembic upgrade head    # apply all migrations
 uv run alembic current         # show which migration the DB is at
 ```
 Expected: log lines `Running upgrade  -> 0001`, then `uv run alembic current` prints `0001 (head)`.
+
+## 8. Groq API key and running the app
+
+**Groq key (free, no payment card).** Check the current free limits at https://console.groq.com/docs/rate-limits before relying on them.
+1. Sign up at https://console.groq.com (Google or GitHub login works).
+2. Go to **API Keys → Create API Key**, name it `studycopilot-local`, and copy it. It's shown only once.
+3. Open `.env` and set `GROQ_API_KEY=<the key>`. Put it only in `.env`: never in code, chat, or a commit.
+4. Go to **Models** in the console and check that the id in `GROQ_MODEL` (default `openai/gpt-oss-20b`) is listed. If it isn't, pick another listed chat model and update `.env`.
+5. Check that it works: start the API (below) and look for **no** `llm_provider_skipped` warning in its first log lines.
+
+**Run the app (two terminals, both at the repo root, Docker's Postgres + Redis running):**
+```powershell
+uv run uvicorn api.main:create_app --factory --reload   # terminal 1: the API on http://127.0.0.1:8000
+uv run python -m worker                                 # terminal 2: processes uploaded PDFs
+```
+Open http://127.0.0.1:8000/docs to try the endpoints. The first `/ask` takes a few seconds longer because it loads the embedding model (downloaded once into `.cache/models`).
+
+| Problem | Fix |
+|---|---|
+| Answers always say "The AI is unavailable right now" | Look at the API log for `llm_call_failed`. `HTTP 401` = wrong key; `HTTP 400` or `404` = wrong `GROQ_MODEL`; `HTTP 429` = free quota used up, wait and retry |
+| `llm_provider_skipped` with `"why": "no key"` | `GROQ_API_KEY` is empty in `.env`, or the API was started from a folder other than the repo root |
+| A document stays `queued` | The worker isn't running (terminal 2) |
 
 ## 9. Ollama (local model)
 _(to do)_

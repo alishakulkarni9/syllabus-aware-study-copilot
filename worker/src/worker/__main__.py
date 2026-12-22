@@ -26,9 +26,7 @@ def main() -> None:
     embedder = LocalEmbedder(cache_dir=settings.model_cache_dir)
 
     # Background jobs use the BULK provider chain (DESIGN.md §11).
-    handlers = build_handlers(
-        embedder, build_router(settings, "bulk"), settings.topic_match_threshold
-    )
+    handlers = build_handlers(embedder, build_router(settings, "bulk"))
     logger.info("worker_started", extra={"poll_seconds": settings.worker_poll_seconds})
     try:
         run_forever(session_factory, handlers, settings.worker_poll_seconds)

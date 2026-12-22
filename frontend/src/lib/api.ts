@@ -9,7 +9,7 @@ export type Course = {
   daily_minutes: number;
 };
 
-export type DocumentKind = "notes" | "syllabus" | "past_paper" | "question_set";
+export type DocumentKind = "notes" | "past_paper" | "question_set";
 
 export type DocumentStatus = "queued" | "processing" | "ready" | "failed";
 
@@ -37,39 +37,39 @@ export type AskResult = {
   degraded: boolean;
 };
 
-export type SyllabusStatus =
-  | "none"
-  | "extracting"
-  | "needs_review"
-  | "mapping"
-  | "confirmed"
-  | "failed";
+export type QaStatus = "queued" | "running" | "done" | "failed";
 
-export type TopicSource = { document_id: string; filename: string; page: number };
-
-export type SyllabusUnit = {
+export type QaSetSummary = {
   id: string;
   title: string;
-  hours: number | null;
-  marks: number | null;
-  topics: { id: string; title: string; sources: TopicSource[] }[];
-};
-
-export type Syllabus = {
-  status: SyllabusStatus;
+  mode: "questions" | "generate";
+  status: QaStatus;
   error: string | null;
-  units: SyllabusUnit[];
-  covered: number;
-  total: number;
+  total: number; // 0 while a "generate" set is still writing its questions
+  answered: number;
+  created_at: string;
 };
 
-// What the student sends when saving: same shape, without ids or coverage.
-export type SyllabusUnitIn = {
-  title: string;
-  hours: number | null;
-  marks: number | null;
-  topics: string[];
+export type QaItem = {
+  id: string;
+  question: string;
+  marks: number;
+  answer: string | null; // null = not answered yet
+  from_notes: boolean | null;
+  sources: { document_id: string; filename: string; page: number }[] | null;
 };
+
+export type QaSet = QaSetSummary & { items: QaItem[] };
+
+export type QaSetIn =
+  | { title: string; mode: "questions"; questions: { question: string; marks: number }[] }
+  | {
+      title: string;
+      mode: "generate";
+      marks: number;
+      count: number;
+      document_ids: string[] | null; // null = all notes
+    };
 
 export class ApiError extends Error {
   // HTTP status, or 0 when the server couldn't be reached at all.
@@ -139,11 +139,14 @@ export const api = {
   ask: (courseId: string, question: string) =>
     request<AskResult>(`/courses/${courseId}/ask`, json({ question })),
 
-  getSyllabus: (courseId: string) => request<Syllabus>(`/courses/${courseId}/syllabus`),
+  listQaSets: (courseId: string) => request<QaSetSummary[]>(`/courses/${courseId}/qa`),
 
-  saveSyllabus: (courseId: string, units: SyllabusUnitIn[]) =>
-    request<Syllabus>(`/courses/${courseId}/syllabus`, {
-      ...json({ units }),
-      method: "PUT",
-    }),
+  createQaSet: (courseId: string, body: QaSetIn) =>
+    request<QaSet>(`/courses/${courseId}/qa`, json(body)),
+
+  getQaSet: (courseId: string, setId: string) =>
+    request<QaSet>(`/courses/${courseId}/qa/${setId}`),
+
+  resumeQaSet: (courseId: string, setId: string) =>
+    request<QaSet>(`/courses/${courseId}/qa/${setId}/resume`, { method: "POST" }),
 };

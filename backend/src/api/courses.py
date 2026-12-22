@@ -26,7 +26,9 @@ from shared.models import Course, Document, DocumentFile, User
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
-DocumentKind = Literal["syllabus", "notes", "past_paper", "question_set"]
+# "syllabus" stays allowed in the database (no migration needed) but isn't offered:
+# the app works from notes only.
+DocumentKind = Literal["notes", "past_paper", "question_set"]
 
 
 class CourseIn(BaseModel):
@@ -116,7 +118,6 @@ def upload_documents(
     # Step 2: save new documents, their bytes and their jobs in ONE transaction.
     results: list[UploadedDocument] = []
     added: dict[str, Document] = {}  # sha256 -> document added in this request
-    queued_any = False
     for filename, content, sha256 in checked:
         # Idempotency: the same file again (earlier, or twice in this upload) returns
         # the existing document instead of creating a duplicate.
@@ -134,7 +135,6 @@ def upload_documents(
                 existing.error = None
                 session.merge(DocumentFile(document_id=existing.id, content=content))
                 enqueue(session, "process_document", {"document_id": str(existing.id)})
-                queued_any = True
             results.append(_uploaded(existing, duplicate=True))
             continue
 
@@ -152,13 +152,8 @@ def upload_documents(
         session.add(DocumentFile(document_id=document.id, content=content))
         enqueue(session, "process_document", {"document_id": str(document.id)})
         added[sha256] = document
-        queued_any = True
         results.append(_uploaded(document, duplicate=False))
 
-    if kind == "syllabus" and queued_any:
-        # Show "reading your syllabus…" straight away, not only once the worker starts.
-        course.syllabus_status = "extracting"
-        course.syllabus_error = None
     session.commit()
     return results
 

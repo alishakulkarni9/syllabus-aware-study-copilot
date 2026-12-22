@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-2.5-flash"
     # Order of providers to try (comma-separated). Interactive = a student is waiting
-    # (fast first); bulk = background jobs like syllabus extraction (bigger free quota first).
+    # (fast first); bulk = background jobs like writing Q&A sets (bigger free quota first).
     llm_chain_interactive: str = "groq"
     llm_chain_bulk: str = "gemini,groq"
     llm_timeout_seconds: float = 30.0
@@ -49,9 +49,9 @@ class Settings(BaseSettings):
     # Per-user cap on questions per day (UTC), so one student can't use up the shared
     # free LLM quota for everyone (DESIGN.md §12).
     ask_daily_limit: int = 30
-    # A topic counts as "covered by your notes" if a notes passage is at least this
-    # similar (cosine, 0–1) or contains the topic's words. Tune on real notes.
-    topic_match_threshold: float = 0.72
+    # Q&A sets a student can start per day (UTC). Each set can use up to ~14 LLM calls,
+    # so this protects the shared free quota (DESIGN.md §12 suggests 2).
+    qa_daily_limit: int = 2
 
 
 @lru_cache

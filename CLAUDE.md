@@ -117,7 +117,14 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 - [x] Ask: hybrid search (vector + full-text, RRF) → Groq through a thin router → cited answer; falls back to the passages when no LLM is available; daily per-user limit (Redis); citation clean-up
 - [x] Node.js installed; Next.js 16 frontend: courses, drag-and-drop upload with live status, chat with Markdown answers and clickable citations (brand colour: muted red)
 - [x] Groq + Gemini keys in `.env` (Gemini not used yet)
-- [ ] **NEXT (Day 2):** commit today's work; syllabus → topics; Q&A PDF by marks; Today planner
+
+### Session 4 (2026-12-22): notes-only + Q&A
+- [x] Syllabus feature built (extract → review → coverage), committed as `0b99cd4`, then **removed**: v1 is notes-only (BACKLOG has how to bring it back)
+- [x] LLM router: JSON mode + Pydantic validation (bad output = fall back), separate bulk chain (Gemini → Groq)
+- [x] Q&A sets, both modes: answer my questions (with marks) / write N questions of M marks from chosen notes; resumable background job (one batch per job run); answer length by marks; per-answer citations; daily set limit
+- [x] Printable Q&A page with "Download PDF" (browser print)
+- [x] Test fixture deletes jobs a test leaves queued (they were burning real Gemini quota)
+- [ ] **NEXT:** apply migration `0003_qa`, run the full test suite, try both modes, commit; then quiz + attempts + weak topics, or the Today planner
 
 ### Roadmap
 - [x] Local tooling setup (Python, Docker, Postgres + pgvector, Redis, Node)
@@ -129,7 +136,7 @@ Code-sharing decision: see `docs/decisions/0001-repo-structure-and-code-sharing.
 - [x] Hybrid search (vector + full-text, Reciprocal Rank Fusion)
 - [ ] Syllabus (PDF or image via a vision LLM) → units/topics → student review → topic-to-material map + coverage report; topic importance; past-paper question extraction + tagging
 - [ ] Planner core (priority scoring, time fitting): Today page, "I have N minutes", exam plan, high-yield
-- [ ] Q&A PDF jobs (by marks / answer a question set), with progress and resume
+- [x] Q&A PDF jobs (by marks / answer a question set), with progress and resume
 - [ ] Quiz generation + attempt logging + weak-topic detection; mock test; weekly review
 - [ ] Spaced-repetition scheduling (background jobs)
 - [ ] MCP server (stdio locally, HTTP deployed)

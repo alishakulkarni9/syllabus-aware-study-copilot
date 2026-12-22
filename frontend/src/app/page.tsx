@@ -30,7 +30,7 @@ export default function HomePage() {
         <div>
           <h1 className="text-2xl font-semibold">Your courses</h1>
           <p className="mt-1 text-stone-500">
-            One course per subject: its notes, syllabus and past papers live together.
+            One course per subject: its notes and past papers live together.
           </p>
         </div>
         {!showForm && (

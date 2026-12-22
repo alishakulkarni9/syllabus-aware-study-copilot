@@ -22,3 +22,13 @@
 body {
   @apply bg-stone-50 text-stone-900;
 }
+
+/* "Download PDF" = the browser's print-to-PDF. White page, normal margins. */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+  body {
+    @apply bg-white;
+  }
+}

@@ -12,7 +12,7 @@ from shared.config import Settings
 def live_app(require_services: None) -> FastAPI:
     # Real DATABASE_URL / REDIS_URL from .env. Tests all act as the same dev user,
     # so the daily ask limit is raised: many test runs in a day mustn't hit it.
-    return create_app(Settings(app_env="ci", ask_daily_limit=1_000_000))
+    return create_app(Settings(app_env="ci", ask_daily_limit=1_000_000, qa_daily_limit=1_000_000))
 
 
 @pytest.fixture

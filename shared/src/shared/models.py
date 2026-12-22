@@ -17,11 +17,11 @@ from datetime import date, datetime
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Computed,
     Date,
     DateTime,
-    Float,
     ForeignKey,
     Index,
     Integer,
@@ -62,13 +62,6 @@ class User(Base):
 
 class Course(Base):
     __tablename__ = "courses"
-    __table_args__ = (
-        CheckConstraint(
-            "syllabus_status IN "
-            "('none', 'extracting', 'needs_review', 'mapping', 'confirmed', 'failed')",
-            name="courses_syllabus_status",
-        ),
-    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -77,9 +70,6 @@ class Course(Base):
     name: Mapped[str] = mapped_column(String(200))
     exam_date: Mapped[date | None] = mapped_column(Date)
     daily_minutes: Mapped[int] = mapped_column(Integer, server_default=sql_text("60"))
-    # Where the syllabus is in its pipeline (shared/syllabus.py explains each step).
-    syllabus_status: Mapped[str] = mapped_column(String(20), server_default=sql_text("'none'"))
-    syllabus_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
 
 
@@ -164,48 +154,54 @@ class Chunk(Base):
     )
 
 
-class Unit(Base):
-    """A unit (module/chapter) of a course's syllabus."""
+class QaSet(Base):
+    """A requested set of exam-style questions and answers (shared/qa.py explains the job).
 
-    __tablename__ = "units"
-    __table_args__ = (Index("ix_units_course", "course_id", "position"),)
+    mode "questions": the student supplied the questions; we answer them from the notes.
+    mode "generate":  we write `requested_count` questions from the notes, then answer them.
+    """
 
-    id: Mapped[uuid.UUID] = _uuid_pk()
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
-    position: Mapped[int] = mapped_column(Integer)  # order in the syllabus
-    title: Mapped[str] = mapped_column(String(300))
-    # Weightage, if the syllabus states it. Used later for topic importance.
-    hours: Mapped[int | None] = mapped_column(Integer)
-    marks: Mapped[int | None] = mapped_column(Integer)
-
-
-class Topic(Base):
-    __tablename__ = "topics"
-    __table_args__ = (Index("ix_topics_unit", "unit_id", "position"),)
+    __tablename__ = "qa_sets"
+    __table_args__ = (
+        CheckConstraint("mode IN ('questions', 'generate')", name="qa_sets_mode"),
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="qa_sets_status"),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     course_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("courses.id", ondelete="CASCADE"), index=True
     )
-    unit_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("units.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    mode: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20), server_default=sql_text("'queued'"))
+    # Only for mode "generate": marks per question, how many, and from which notes
+    # (a list of document ids; NULL = all of the course's notes).
+    marks: Mapped[int | None] = mapped_column(Integer)
+    requested_count: Mapped[int | None] = mapped_column(Integer)
+    document_ids: Mapped[list | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class QaItem(Base):
+    """One question in a set. `answer` stays NULL until a batch answers it, so the job
+    can always see what's left to do (that's what makes it resumable)."""
+
+    __tablename__ = "qa_items"
+    __table_args__ = (Index("ix_qa_items_set_position", "set_id", "position"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("qa_sets.id", ondelete="CASCADE"))
     position: Mapped[int] = mapped_column(Integer)
-    title: Mapped[str] = mapped_column(String(300))
-
-
-class TopicChunk(Base):
-    """Which notes passages cover a topic: the topic-to-material map (DESIGN.md §5)."""
-
-    __tablename__ = "topic_chunks"
-
-    topic_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("topics.id", ondelete="CASCADE"), primary_key=True
-    )
-    chunk_id: Mapped[int] = mapped_column(
-        ForeignKey("chunks.id", ondelete="CASCADE"), primary_key=True, index=True
-    )
-    score: Mapped[float] = mapped_column(Float)  # cosine similarity, 0–1
+    question: Mapped[str] = mapped_column(Text)
+    marks: Mapped[int] = mapped_column(Integer)
+    answer: Mapped[str | None] = mapped_column(Text)
+    # True = answered from the notes; False = labelled "Not from your notes".
+    from_notes: Mapped[bool | None] = mapped_column(Boolean)
+    # The passages the answer cites, in citation order: [{document_id, filename, page}].
+    sources: Mapped[list | None] = mapped_column(JSONB)
 
 
 class Job(Base):

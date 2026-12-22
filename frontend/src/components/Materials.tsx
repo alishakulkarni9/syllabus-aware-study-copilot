@@ -13,7 +13,6 @@ const POLL_MS = 2000;
 
 const KIND_LABELS: Record<DocumentKind, string> = {
   notes: "Notes",
-  syllabus: "Syllabus",
   past_paper: "Past paper",
   question_set: "Question set",
 };

@@ -33,12 +33,28 @@ def hit(client: redis.Redis, key: str, limit: int, window_seconds: int) -> bool:
 
 
 def enforce_daily_ask_limit(request: Request, user: User) -> None:
+    limit = request.app.state.settings.ask_daily_limit
+    enforce_daily_limit(
+        request, user, "ask", limit, f"You've asked {limit} questions today, which is the"
+    )
+
+
+def enforce_daily_qa_limit(request: Request, user: User) -> None:
+    limit = request.app.state.settings.qa_daily_limit
+    enforce_daily_limit(
+        request, user, "qa", limit, f"You've started {limit} Q&A sets today, which is the"
+    )
+
+
+def enforce_daily_limit(
+    request: Request, user: User, name: str, limit: int, message_start: str
+) -> None:
     settings = request.app.state.settings
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     # The env is part of the key so test runs never use up your local quota.
-    key = f"ratelimit:{settings.app_env}:ask:{user.id}:{today}"
+    key = f"ratelimit:{settings.app_env}:{name}:{user.id}:{today}"
     try:
-        allowed = hit(request.app.state.redis, key, settings.ask_daily_limit, DAY_SECONDS)
+        allowed = hit(request.app.state.redis, key, limit, DAY_SECONDS)
     except redis.RedisError:
         # FAIL OPEN: if Redis is down, let the request through rather than break
         # asking for everyone. The cost is a few unmetered calls; the provider's own
@@ -46,11 +62,8 @@ def enforce_daily_ask_limit(request: Request, user: User) -> None:
         logger.warning("rate_limit_unavailable", exc_info=True)
         return
     if not allowed:
-        logger.info("rate_limited", extra={"limit": settings.ask_daily_limit})
+        logger.info("rate_limited", extra={"limit_name": name, "limit": limit})
         raise HTTPException(
             status_code=429,
-            detail=(
-                f"You've asked {settings.ask_daily_limit} questions today, which is the "
-                "daily limit. It resets at midnight UTC (5:30 AM IST)."
-            ),
+            detail=f"{message_start} daily limit. It resets at midnight UTC (5:30 AM IST).",
         )

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import { AskPanel } from "@/components/AskPanel";
 import { Materials } from "@/components/Materials";
-import { SyllabusPanel } from "@/components/SyllabusPanel";
+import { QaPanel } from "@/components/QaPanel";
 import { ErrorBox, formatDate } from "@/components/ui";
 import { type ApiError, api, type Course, type StudyDocument } from "@/lib/api";
 
@@ -15,12 +15,10 @@ export function CourseView() {
   const [course, setCourse] = useState<Course | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [documents, setDocuments] = useState<StudyDocument[]>([]);
-  const [tab, setTab] = useState<"ask" | "syllabus">("ask");
+  const [tab, setTab] = useState<"ask" | "qa">("ask");
 
   const readyCount = documents.filter((d) => d.status === "ready").length;
-  // Changes only when a document is added or changes status: tells the Syllabus
-  // panel to reload (e.g. a syllabus uploaded from Materials has been processed).
-  const documentsKey = documents.map((d) => `${d.id}:${d.status}`).join(",");
+  const readyNotes = documents.filter((d) => d.status === "ready" && d.kind === "notes");
 
   useEffect(() => {
     api.getCourse(id).then(setCourse, (caught: ApiError) =>
@@ -67,16 +65,16 @@ export function CourseView() {
             <TabButton active={tab === "ask"} onClick={() => setTab("ask")}>
               Ask your notes
             </TabButton>
-            <TabButton active={tab === "syllabus"} onClick={() => setTab("syllabus")}>
-              Syllabus & coverage
+            <TabButton active={tab === "qa"} onClick={() => setTab("qa")}>
+              Q&amp;A for exams
             </TabButton>
           </div>
           {/* Both stay mounted (just hidden), so switching tabs keeps the chat. */}
           <div hidden={tab !== "ask"}>
             <AskPanel courseId={course.id} hasNotes={readyCount > 0} />
           </div>
-          <div hidden={tab !== "syllabus"}>
-            <SyllabusPanel courseId={course.id} refreshKey={documentsKey} />
+          <div hidden={tab !== "qa"}>
+            <QaPanel courseId={course.id} readyNotes={readyNotes} />
           </div>
         </div>
       </div>

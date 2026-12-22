@@ -20,10 +20,10 @@ const KIND_LABELS: Record<DocumentKind, string> = {
 
 export function Materials({
   courseId,
-  onReadyCountChange,
+  onDocumentsChange,
 }: {
   courseId: string;
-  onReadyCountChange: (count: number) => void;
+  onDocumentsChange: (documents: StudyDocument[]) => void;
 }) {
   const [documents, setDocuments] = useState<StudyDocument[] | null>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -61,8 +61,8 @@ export function Materials({
   }, [courseId, uploading]);
 
   useEffect(() => {
-    onReadyCountChange(documents?.filter((d) => d.status === "ready").length ?? 0);
-  }, [documents, onReadyCountChange]);
+    if (documents) onDocumentsChange(documents);
+  }, [documents, onDocumentsChange]);
 
   function choose(picked: FileList | null) {
     setError(null);

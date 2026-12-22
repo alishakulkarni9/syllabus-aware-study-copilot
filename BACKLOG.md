@@ -100,6 +100,30 @@ Everything we postponed, so nothing gets lost. Each item says **how** to do it, 
 - **Files:** `frontend/next.config.ts`, `backend/src/api/main.py`
 - **Difficulty:** medium
 
+### Syllabus as an image (photo or screenshot)
+- **Why:** many students only have a photo of the syllabus. Today they must type the topics by hand.
+- **How:** accept `image/png`/`image/jpeg` for kind `syllabus` in `uploads.py`; skip text extraction for images; in `extract_syllabus` send the image to Gemini as a base64 `image_url` message part (OpenAI-compatible format); fall back to Groq's vision model, then to manual typing.
+- **Files:** `backend/src/api/uploads.py`, `shared/src/shared/syllabus.py`, `shared/src/shared/ingest.py`, `frontend/src/components/SyllabusPanel.tsx`
+- **Difficulty:** medium
+
+### Keep topic ids when the student edits the syllabus
+- **Why:** saving the syllabus deletes and recreates every topic, so topic ids change. That's fine now, but once quiz attempts and revision schedules point at topics, an edit would wipe their history.
+- **How:** send each topic's `id` from the editor; in `replace_syllabus`, update rows that have an id, insert new ones, and delete only the ones that disappeared.
+- **Files:** `shared/src/shared/syllabus.py`, `backend/src/api/syllabus.py`, `frontend/src/components/SyllabusPanel.tsx`
+- **Difficulty:** medium
+
+### Don't queue the same "map topics" job several times
+- **Why:** uploading 5 notes PDFs queues 5 `map_topics` jobs that each redo the whole course. They're idempotent, so the result is correct, just wasted work.
+- **How:** before enqueueing, skip it if a `queued` `map_topics` job for that course already exists (or add a unique "dedup key" column to `jobs` with a partial unique index on queued jobs).
+- **Files:** `shared/src/shared/jobs.py`, `shared/src/shared/syllabus.py`, a migration
+- **Difficulty:** easy
+
+### Tune the topic-match threshold on real notes
+- **Why:** `TOPIC_MATCH_THRESHOLD=0.72` is a starting guess. Too low marks unrelated topics as covered; too high misses real coverage.
+- **How:** label ~30 topic/notes pairs by hand (covered or not), log the best similarity per topic, and pick the threshold with the fewest mistakes. Save the labels as a small test set.
+- **Files:** `shared/src/shared/syllabus.py`, `.env`
+- **Difficulty:** easy
+
 ### Dark mode
 - **Why:** many students study at night.
 - **How:** add dark values for the `brand-*` and background colours in `globals.css` under `@media (prefers-color-scheme: dark)`, then add `dark:` classes where needed.

@@ -17,7 +17,8 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from shared.jobs import PermanentJobError
-from shared.models import Chunk, Document, DocumentFile
+from shared.models import Chunk, Course, Document, DocumentFile
+from shared.syllabus import mark_syllabus_failed, start_extraction, start_mapping
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +160,16 @@ def process_document(session: Session, document_id: uuid.UUID, embedder: Embedde
     document.page_count = len(pages)
     document.error = None
     session.delete(file)  # D7: the original file isn't kept once processed
-    session.commit()  # chunks, status and file deletion are saved together
+
+    # What happens next depends on the kind of document. The follow-up job is queued in
+    # the SAME transaction, so it exists if and only if the chunks were saved.
+    course = session.get_one(Course, document.course_id)
+    if document.kind == "syllabus":
+        start_extraction(session, course, document_id)
+    elif document.kind == "notes" and course.syllabus_status in ("mapping", "confirmed"):
+        start_mapping(session, course)  # new notes may cover more topics
+
+    session.commit()  # chunks, status, file deletion and the next job are saved together
     logger.info(
         "document_processed",
         extra={"document_id": str(document_id), "pages": len(pages), "chunks": len(chunks)},
@@ -175,3 +185,5 @@ def mark_document_failed(session: Session, document_id: uuid.UUID, message: str)
     document.error = message[:500]
     session.execute(delete(DocumentFile).where(DocumentFile.document_id == document_id))
     session.commit()
+    if document.kind == "syllabus":
+        mark_syllabus_failed(session, document.course_id, message)

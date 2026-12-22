@@ -5,6 +5,7 @@ No network: `requests.post` is replaced with a fake, so these run anywhere, inst
 
 import pytest
 import requests
+from pydantic import BaseModel
 
 from shared import llm
 from shared.config import Settings
@@ -49,6 +50,34 @@ TIMES_OUT = FakeProvider("x", error=ProviderError("x", "timeout", retryable=True
 def test_router_raises_when_no_provider_can_answer(providers):
     with pytest.raises(AllProvidersFailed):
         LLMRouter(providers).complete(MESSAGES)
+
+
+class Shape(BaseModel):
+    units: list[str]
+
+
+def test_complete_json_parses_and_asks_for_json_mode():
+    provider = FakeProvider("a", reply='```json\n{"units": ["U1"]}\n```')  # fenced is fine
+
+    parsed, result = LLMRouter([provider]).complete_json(MESSAGES, Shape)
+
+    assert parsed == Shape(units=["U1"])
+    assert result.provider == "a"
+    assert provider.json_mode_calls == [True]
+
+
+def test_complete_json_falls_back_when_the_shape_is_wrong():
+    wrong = FakeProvider("a", reply='{"chapters": ["U1"]}')
+    right = FakeProvider("b", reply='{"units": ["U1"]}')
+
+    parsed, result = LLMRouter([wrong, right]).complete_json(MESSAGES, Shape)
+
+    assert (parsed.units, result.provider, result.fallback_used) == (["U1"], "b", True)
+
+
+def test_complete_json_fails_when_no_provider_gives_valid_json():
+    with pytest.raises(AllProvidersFailed):
+        LLMRouter([FakeProvider("a", reply="not json")]).complete_json(MESSAGES, Shape)
 
 
 # ---------- OpenAI-compatible provider ----------
@@ -125,6 +154,13 @@ def _settings(**overrides) -> Settings:
 @pytest.mark.parametrize("key", [None, ""])
 def test_build_router_skips_groq_without_a_key(key):
     assert build_router(_settings(groq_api_key=key)).providers == []
+
+
+def test_build_router_bulk_chain_uses_its_own_order():
+    router = build_router(
+        _settings(groq_api_key="g", gemini_api_key="m", llm_chain_bulk="gemini,groq"), "bulk"
+    )
+    assert [provider.name for provider in router.providers] == ["gemini", "groq"]
 
 
 def test_build_router_skips_unknown_names_and_keeps_order():

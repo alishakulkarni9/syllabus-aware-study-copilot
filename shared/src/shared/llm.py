@@ -7,14 +7,18 @@ per-user rate limits are added in the "full router" step (DESIGN.md §11).
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol, TypeVar
 
 import requests
+from pydantic import BaseModel, ValidationError
 
 from shared.config import Settings
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T", bound=BaseModel)
 
 Message = dict[str, str]  # {"role": "system" | "user" | "assistant", "content": "..."}
 
@@ -36,7 +40,7 @@ class AllProvidersFailed(Exception):
 class LLMProvider(Protocol):
     name: str
 
-    def complete(self, messages: list[Message]) -> str: ...
+    def complete(self, messages: list[Message], json_mode: bool = False) -> str: ...
 
 
 class OpenAICompatibleProvider:
@@ -55,12 +59,17 @@ class OpenAICompatibleProvider:
         self._model = model
         self._timeout_seconds = timeout_seconds
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(self, messages: list[Message], json_mode: bool = False) -> str:
+        body: dict = {"model": self._model, "messages": messages, "temperature": 0.2}
+        if json_mode:
+            # "JSON mode": the provider guarantees syntactically valid JSON (the prompt
+            # must mention JSON). The SHAPE is still checked by us (see complete_json).
+            body["response_format"] = {"type": "json_object"}
         try:
             response = requests.post(
                 self._url,
                 headers={"Authorization": f"Bearer {self._api_key}"},
-                json={"model": self._model, "messages": messages, "temperature": 0.2},
+                json=body,
                 # (connect, read): fail fast if the server is unreachable, but give
                 # a slow answer time to arrive.
                 timeout=(3, self._timeout_seconds),
@@ -98,11 +107,38 @@ class LLMRouter:
         self.providers = providers
 
     def complete(self, messages: list[Message]) -> LLMResult:
+        return self._run(messages, json_mode=False, check=None)
+
+    def complete_json(self, messages: list[Message], schema: type[T]) -> tuple[T, LLMResult]:
+        """Like complete(), but the answer must be JSON matching `schema` (a Pydantic model).
+
+        An answer that doesn't match counts as that provider FAILING, so the router
+        falls back to the next one. WHY: a model that returns the wrong shape is as
+        useless to us as one that times out. Validate at the boundary; never trust it.
+        """
+        parsed: list[T] = []
+
+        def check(text: str) -> None:
+            parsed.append(schema.model_validate_json(_strip_code_fence(text)))
+
+        result = self._run(messages, json_mode=True, check=check)
+        return parsed[-1], result
+
+    def _run(
+        self, messages: list[Message], json_mode: bool, check: Callable[[str], None] | None
+    ) -> LLMResult:
         for position, provider in enumerate(self.providers):
             started = time.perf_counter()
             fields = {"provider": provider.name, "position": position}
             try:
-                text = provider.complete(messages)
+                text = provider.complete(messages, json_mode=json_mode)
+                if check is not None:
+                    try:
+                        check(text)
+                    except ValidationError as error:
+                        raise ProviderError(
+                            provider.name, f"invalid output ({error.error_count()} errors)", True
+                        ) from error
             except ProviderError as error:
                 logger.warning(
                     "llm_call_failed",
@@ -122,27 +158,49 @@ class LLMRouter:
         raise AllProvidersFailed()
 
 
-def build_router(settings: Settings) -> LLMRouter:
-    """Build the provider chain from config, so providers can be reordered without code changes."""
+def build_router(
+    settings: Settings, chain: Literal["interactive", "bulk"] = "interactive"
+) -> LLMRouter:
+    """Build a provider chain from config, so providers can be reordered without code changes."""
+    if chain == "interactive":
+        names, timeout = settings.llm_chain_interactive, settings.llm_timeout_seconds
+    else:
+        names, timeout = settings.llm_chain_bulk, settings.llm_bulk_timeout_seconds
+
+    # Every provider we support speaks the OpenAI format; only these details differ.
+    known = {
+        "groq": ("https://api.groq.com/openai/v1", settings.groq_api_key, settings.groq_model),
+        "gemini": (
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            settings.gemini_api_key,
+            settings.gemini_model,
+        ),
+    }
     providers: list[LLMProvider] = []
-    for name in (part.strip() for part in settings.llm_chain_interactive.split(",")):
-        if name == "groq":
-            # `GROQ_API_KEY=` (empty, as in .env.example) counts as no key, not as "".
-            if settings.groq_api_key is None or not settings.groq_api_key.get_secret_value():
-                logger.warning("llm_provider_skipped", extra={"provider": name, "why": "no key"})
-                continue
-            providers.append(
-                OpenAICompatibleProvider(
-                    name="groq",
-                    base_url="https://api.groq.com/openai/v1",
-                    api_key=settings.groq_api_key.get_secret_value(),
-                    model=settings.groq_model,
-                    timeout_seconds=settings.llm_timeout_seconds,
-                )
-            )
-        elif name:
+    for name in (part.strip() for part in names.split(",")):
+        if not name:
+            continue
+        if name not in known:
             logger.warning("llm_provider_skipped", extra={"provider": name, "why": "unknown"})
+            continue
+        base_url, key, model = known[name]
+        # An empty `KEY=` (as in .env.example) counts as no key, not as "".
+        if key is None or not key.get_secret_value():
+            logger.warning("llm_provider_skipped", extra={"provider": name, "why": "no key"})
+            continue
+        providers.append(
+            OpenAICompatibleProvider(name, base_url, key.get_secret_value(), model, timeout)
+        )
     return LLMRouter(providers)
+
+
+def _strip_code_fence(text: str) -> str:
+    """Some models wrap JSON in ```json ... ``` even in JSON mode; accept that."""
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+        text = text.rsplit("```", 1)[0]
+    return text.strip()
 
 
 def _ms_since(started: float) -> int:

@@ -45,7 +45,7 @@ export function AskPanel({ courseId, hasNotes }: { courseId: string; hasNotes: b
   return (
     // Fixed height on large screens: the conversation scrolls INSIDE the panel, so
     // the page itself never grows and the Materials panel stays in view.
-    <section className={`${card} flex min-h-[28rem] flex-col p-5 lg:h-[calc(100vh-11rem)]`}>
+    <section className={`${card} flex min-h-[28rem] flex-col p-5 lg:h-[calc(100vh-14rem)]`}>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold">Ask your notes</h2>
@@ -89,6 +89,13 @@ export function AskPanel({ courseId, hasNotes }: { courseId: string; hasNotes: b
         <div ref={bottom} />
       </div>
 
+      {!hasNotes && turns.length > 0 && (
+        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          This course has no notes ready yet, so answers come from general knowledge. Upload a
+          PDF on the left and wait for Ready.
+        </p>
+      )}
+
       <form
         className="mt-4 flex gap-2 border-t border-stone-100 pt-4"
         onSubmit={(event) => {
@@ -126,12 +133,20 @@ export function AskPanel({ courseId, hasNotes }: { courseId: string; hasNotes: b
 function AnswerCard({ result }: { result: AskResult }) {
   const [openSource, setOpenSource] = useState<number | null>(null);
   const shown = result.sources.find((s) => s.number === openSource);
+  // The prompt makes the model start with "Not from your notes:" when the notes don't
+  // cover the question. The badge must say so too, never claim "From your notes".
+  const general =
+    result.sources.length === 0 || /^\s*not from your notes/i.test(result.answer);
 
   return (
     <div className="space-y-3 rounded-2xl rounded-bl-sm border border-stone-200 p-4">
       {result.degraded ? (
         <span className="inline-block rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800">
           AI unavailable right now · showing your notes
+        </span>
+      ) : general ? (
+        <span className="inline-block rounded-full bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+          General knowledge, not from your notes · {result.provider}
         </span>
       ) : (
         <span className="inline-block rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">

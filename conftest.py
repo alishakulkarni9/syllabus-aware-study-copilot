@@ -9,6 +9,7 @@ import socket
 from collections.abc import Iterator
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from shared.config import Settings
@@ -22,9 +23,21 @@ def _port_open(port: int) -> bool:
 
 
 @pytest.fixture
-def require_services() -> None:
+def require_services() -> Iterator[None]:
     if not (_port_open(5432) and _port_open(6379)):
         pytest.skip("needs local Postgres and Redis (docker compose -f infra/compose.yaml up -d)")
+    # Tests share the dev database (until BACKLOG "Separate test database"). Jobs a test
+    # leaves QUEUED would later be run by your real worker, e.g. a real Gemini call for a
+    # test syllabus, using up free quota. So delete whatever jobs this test queued.
+    engine = make_engine(Settings(app_env="ci").database_url)
+    with engine.connect() as connection:
+        before = connection.execute(text("SELECT coalesce(max(id), 0) FROM jobs")).scalar_one()
+    yield
+    with engine.begin() as connection:
+        connection.execute(
+            text("DELETE FROM jobs WHERE id > :before AND status = 'queued'"), {"before": before}
+        )
+    engine.dispose()
 
 
 @pytest.fixture

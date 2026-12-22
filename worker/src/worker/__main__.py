@@ -9,6 +9,7 @@ import logging
 from shared.config import get_settings
 from shared.db import make_engine, make_session_factory
 from shared.embeddings import LocalEmbedder
+from shared.llm import build_router
 from shared.logs import configure_logging
 from worker.handlers import build_handlers
 from worker.loop import run_forever
@@ -24,9 +25,13 @@ def main() -> None:
     logger.info("loading_embedding_model")  # first run downloads ~130 MB
     embedder = LocalEmbedder(cache_dir=settings.model_cache_dir)
 
+    # Background jobs use the BULK provider chain (DESIGN.md §11).
+    handlers = build_handlers(
+        embedder, build_router(settings, "bulk"), settings.topic_match_threshold
+    )
     logger.info("worker_started", extra={"poll_seconds": settings.worker_poll_seconds})
     try:
-        run_forever(session_factory, build_handlers(embedder), settings.worker_poll_seconds)
+        run_forever(session_factory, handlers, settings.worker_poll_seconds)
     except KeyboardInterrupt:
         logger.info("worker_stopped")
 

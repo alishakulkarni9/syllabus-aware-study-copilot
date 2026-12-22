@@ -37,12 +37,21 @@ class Settings(BaseSettings):
     # SecretStr: prints as ********** so the key can't leak into logs by accident.
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-20b"
-    # Order of providers to try for interactive tasks (comma-separated).
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-2.5-flash"
+    # Order of providers to try (comma-separated). Interactive = a student is waiting
+    # (fast first); bulk = background jobs like syllabus extraction (bigger free quota first).
     llm_chain_interactive: str = "groq"
+    llm_chain_bulk: str = "gemini,groq"
     llm_timeout_seconds: float = 30.0
+    # Background jobs can wait longer for a big answer than a student can.
+    llm_bulk_timeout_seconds: float = 90.0
     # Per-user cap on questions per day (UTC), so one student can't use up the shared
     # free LLM quota for everyone (DESIGN.md §12).
     ask_daily_limit: int = 30
+    # A topic counts as "covered by your notes" if a notes passage is at least this
+    # similar (cosine, 0–1) or contains the topic's words. Tune on real notes.
+    topic_match_threshold: float = 0.72
 
 
 @lru_cache

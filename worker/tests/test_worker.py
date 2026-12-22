@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from shared.ingest import process_document
 from shared.jobs import PermanentJobError, enqueue
+from shared.llm import LLMRouter
 from shared.models import Chunk, Document, DocumentFile, Job
 from shared.testing import FakeEmbedder, create_document, make_pdf
 from worker.handlers import build_handlers
@@ -64,7 +65,8 @@ def _queue_document(session_factory: sessionmaker[Session], pdf: bytes):
         job = enqueue(session, job_type, {"document_id": str(document.id)})
         session.commit()
         ids = (document.id, job.id)
-    handlers = {job_type: build_handlers(FakeEmbedder())["process_document"]}
+    all_handlers = build_handlers(FakeEmbedder(), LLMRouter([]), topic_match_threshold=0.7)
+    handlers = {job_type: all_handlers["process_document"]}
     return *ids, handlers
 
 

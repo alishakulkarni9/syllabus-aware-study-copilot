@@ -20,6 +20,7 @@ from api.ask import router as ask_router
 from api.courses import router as courses_router
 from api.health import router as health_router
 from api.middleware import RequestIdMiddleware
+from api.syllabus import router as syllabus_router
 from shared.config import Settings, get_settings
 from shared.db import make_engine, make_session_factory
 from shared.llm import build_router
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(courses_router)
     app.include_router(ask_router)
+    app.include_router(syllabus_router)
 
     logger.info("app_created", extra={"env": settings.app_env})
     return app

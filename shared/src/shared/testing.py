@@ -20,14 +20,16 @@ def create_course(session: Session) -> Course:
     return course
 
 
-def create_document(session: Session, pdf_bytes: bytes, course: Course | None = None) -> Document:
+def create_document(
+    session: Session, pdf_bytes: bytes, course: Course | None = None, kind: str = "notes"
+) -> Document:
     """A queued document with its file, as an upload would create (new course if none given)."""
     if course is None:
         course = create_course(session)
     document = Document(
         user_id=course.user_id,
         course_id=course.id,
-        kind="notes",
+        kind=kind,
         filename="notes.pdf",
         mime_type="application/pdf",
         sha256=hashlib.sha256(pdf_bytes).hexdigest(),
@@ -101,9 +103,11 @@ class FakeProvider:
         self._reply = reply
         self._error = error
         self.calls: list[list[Message]] = []
+        self.json_mode_calls: list[bool] = []
 
-    def complete(self, messages: list[Message]) -> str:
+    def complete(self, messages: list[Message], json_mode: bool = False) -> str:
         self.calls.append(messages)
+        self.json_mode_calls.append(json_mode)
         if self._error is not None:
             raise self._error
         return self._reply

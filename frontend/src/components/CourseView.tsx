@@ -6,14 +6,21 @@ import { useEffect, useState } from "react";
 
 import { AskPanel } from "@/components/AskPanel";
 import { Materials } from "@/components/Materials";
+import { SyllabusPanel } from "@/components/SyllabusPanel";
 import { ErrorBox, formatDate } from "@/components/ui";
-import { type ApiError, api, type Course } from "@/lib/api";
+import { type ApiError, api, type Course, type StudyDocument } from "@/lib/api";
 
 export function CourseView() {
   const { id } = useParams<{ id: string }>();
   const [course, setCourse] = useState<Course | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [readyCount, setReadyCount] = useState(0);
+  const [documents, setDocuments] = useState<StudyDocument[]>([]);
+  const [tab, setTab] = useState<"ask" | "syllabus">("ask");
+
+  const readyCount = documents.filter((d) => d.status === "ready").length;
+  // Changes only when a document is added or changes status: tells the Syllabus
+  // panel to reload (e.g. a syllabus uploaded from Materials has been processed).
+  const documentsKey = documents.map((d) => `${d.id}:${d.status}`).join(",");
 
   useEffect(() => {
     api.getCourse(id).then(setCourse, (caught: ApiError) =>
@@ -53,11 +60,50 @@ export function CourseView() {
       <div className="grid items-start gap-6 lg:grid-cols-[2fr_3fr]">
         {/* Sticky + its own scroll: uploads stay on screen however long the chat gets. */}
         <div className="lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
-          <Materials courseId={course.id} onReadyCountChange={setReadyCount} />
+          <Materials courseId={course.id} onDocumentsChange={setDocuments} />
         </div>
-        <AskPanel courseId={course.id} hasNotes={readyCount > 0} />
+        <div className="space-y-3">
+          <div className="flex gap-1 rounded-lg bg-stone-100 p-1" role="tablist">
+            <TabButton active={tab === "ask"} onClick={() => setTab("ask")}>
+              Ask your notes
+            </TabButton>
+            <TabButton active={tab === "syllabus"} onClick={() => setTab("syllabus")}>
+              Syllabus & coverage
+            </TabButton>
+          </div>
+          {/* Both stay mounted (just hidden), so switching tabs keeps the chat. */}
+          <div hidden={tab !== "ask"}>
+            <AskPanel courseId={course.id} hasNotes={readyCount > 0} />
+          </div>
+          <div hidden={tab !== "syllabus"}>
+            <SyllabusPanel courseId={course.id} refreshKey={documentsKey} />
+          </div>
+        </div>
       </div>
     </div>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition ${
+        active ? "bg-white text-brand-700 shadow-sm" : "text-stone-500 hover:text-stone-800"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 

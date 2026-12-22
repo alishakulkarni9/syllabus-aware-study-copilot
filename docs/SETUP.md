@@ -179,7 +179,9 @@ Run from the repo root, with Postgres running:
 uv run alembic upgrade head    # apply all migrations
 uv run alembic current         # show which migration the DB is at
 ```
-Expected: log lines `Running upgrade  -> 0001`, then `uv run alembic current` prints `0001 (head)`.
+Expected: one `Running upgrade` log line per migration not yet applied (`-> 0001`, `0001 -> 0002`, `0002 -> 0003`), then `uv run alembic current` prints the newest one with `(head)`, e.g. `0003 (head)`.
+
+Run `upgrade head` again whenever a new file appears in `shared/migrations/versions/`. It only applies the ones the database doesn't have yet, so running it twice is harmless.
 
 ## 8. Groq API key and running the app
 

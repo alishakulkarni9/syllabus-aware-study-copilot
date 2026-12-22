@@ -37,6 +37,40 @@ export type AskResult = {
   degraded: boolean;
 };
 
+export type SyllabusStatus =
+  | "none"
+  | "extracting"
+  | "needs_review"
+  | "mapping"
+  | "confirmed"
+  | "failed";
+
+export type TopicSource = { document_id: string; filename: string; page: number };
+
+export type SyllabusUnit = {
+  id: string;
+  title: string;
+  hours: number | null;
+  marks: number | null;
+  topics: { id: string; title: string; sources: TopicSource[] }[];
+};
+
+export type Syllabus = {
+  status: SyllabusStatus;
+  error: string | null;
+  units: SyllabusUnit[];
+  covered: number;
+  total: number;
+};
+
+// What the student sends when saving: same shape, without ids or coverage.
+export type SyllabusUnitIn = {
+  title: string;
+  hours: number | null;
+  marks: number | null;
+  topics: string[];
+};
+
 export class ApiError extends Error {
   // HTTP status, or 0 when the server couldn't be reached at all.
   constructor(
@@ -104,4 +138,12 @@ export const api = {
 
   ask: (courseId: string, question: string) =>
     request<AskResult>(`/courses/${courseId}/ask`, json({ question })),
+
+  getSyllabus: (courseId: string) => request<Syllabus>(`/courses/${courseId}/syllabus`),
+
+  saveSyllabus: (courseId: string, units: SyllabusUnitIn[]) =>
+    request<Syllabus>(`/courses/${courseId}/syllabus`, {
+      ...json({ units }),
+      method: "PUT",
+    }),
 };

@@ -43,15 +43,6 @@ Planned reliability features: a timeout for each provider, retries with exponent
 
 Setup instructions will go in `docs/SETUP.md` once the first services exist.
 
-## Progress
-
-- [x] Repository initialised
-- [ ] Thin end-to-end slice: upload → process → ask → answer through the router
-- [ ] Study plans, quizzes, weak-topic tracking
-- [ ] Spaced-repetition worker
-- [ ] MCP server + agent loop
-- [ ] Fine-tuned model + eval
-- [ ] CI/CD + observability
 
 ## License
 
